@@ -432,6 +432,63 @@
         }
         return "Target Scale: 4× active — guide the wall tip to Point 1.";
       }
+    },
+    {
+      id: "brake-drill",
+      label: "Brake Drill",
+      name: "Brake Precision Drill",
+      targetFriction: "high",
+      startStylus: { x: -65, y: 12 },
+      startScale: 2,
+      startFriction: "zero",
+      points: [
+        { dx: -50, dy: 24, requiredFriction: "high" },
+        { dx: -50, dy: -85, requiredFriction: "high" }
+      ],
+      obstacles: [
+        { x: -200, y: -115, w: 120, h: 90, label: "WALL A" },
+        { x: -20, y: -115, w: 120, h: 90, label: "WALL B" },
+        { x: -165, y: 60, w: 230, h: 50, label: "LOWER SILL" }
+      ],
+      hazard: null,
+      getHint: function (st) {
+        if (st.practiceCompleted) {
+          return "Brake Drill complete! High friction stops fast for tight corners. Press R to repeat.";
+        }
+        if (st.frictionMode !== "high") {
+          return "Brake Drill: Press Space or Friction to switch to High Friction (Brake) before the tight turn.";
+        }
+        if (st.completedCount === 0) {
+          return "Brake active — stop cleanly at Point 1 before turning up into the slot.";
+        }
+        return "Brake active — steer straight up the tight slot to Point 2.";
+      }
+    },
+    {
+      id: "coast-drill",
+      label: "Coast Drill",
+      name: "Coast Glide Drill",
+      targetFriction: "zero",
+      startStylus: { x: -70, y: 0 },
+      startScale: 3,
+      startFriction: "high",
+      points: [
+        { dx: 210, dy: 0, requiredFriction: "zero" }
+      ],
+      obstacles: [
+        { x: -180, y: -95, w: 360, h: 40, label: "NORTH DECK" },
+        { x: -180, y: 55, w: 360, h: 40, label: "SOUTH DECK" }
+      ],
+      hazard: null,
+      getHint: function (st) {
+        if (st.practiceCompleted) {
+          return "Coast Drill complete! Zero friction glides across wide lanes. Press R to repeat.";
+        }
+        if (st.frictionMode !== "zero") {
+          return "Coast Drill: Press Space or Friction for Zero Friction (Coast), then glide across to Point 1.";
+        }
+        return "Coast active — push right and let momentum carry you across the open lane to Point 1.";
+      }
     }
   ];
 
@@ -820,7 +877,11 @@
     const level = getCurrentLevel();
     const text =
       state.mode === "practice"
-        ? (level && level.targetScale ? "Target " + level.targetScale + "×" : "Practice")
+        ? (level && level.targetScale
+            ? "Target " + level.targetScale + "×"
+            : level && level.targetFriction
+              ? (level.targetFriction === "high" ? "Brake Drill" : "Coast Drill")
+              : "Practice")
         : "Time " + formatElapsedTime(state.elapsedTime);
     if (text !== state.lastTimerText) {
       hudTimer.textContent = text;
@@ -1010,11 +1071,25 @@
           }
           break;
         }
+        if (target.requiredFriction && state.frictionMode !== target.requiredFriction) {
+          if (state.orderHintCooldown <= 0) {
+            showFeedback(
+              target.requiredFriction === "high"
+                ? "Switch to Brake (High Friction) first"
+                : "Switch to Coast (Zero Friction) first",
+              "warn"
+            );
+            state.orderHintCooldown = 1.1;
+          }
+          break;
+        }
         state.completedCount += 1;
         showFeedback(
           target.requiredScale
             ? target.requiredScale + "× projection locked!"
-            : "Point " + state.completedCount + " locked!",
+            : target.requiredFriction
+              ? (target.requiredFriction === "high" ? "Brake lock!" : "Coast glide locked!")
+              : "Point " + state.completedCount + " locked!",
           "success"
         );
         syncHud();
@@ -1024,7 +1099,11 @@
             state.practiceCompleted = true;
             cueToPlay = "clear";
             showFeedback(
-              level.targetScale ? level.targetScale + "× drill complete!" : "Practice target complete!",
+              level.targetScale
+                ? level.targetScale + "× drill complete!"
+                : level.targetFriction
+                  ? (level.targetFriction === "high" ? "Brake drill complete!" : "Coast drill complete!")
+                  : "Practice target complete!",
               "success"
             );
             syncHud();
@@ -2172,7 +2251,12 @@
 
         // Concise NEXT pill label positioned cleanly inside the wall panel
         const rawPt = level.points[i];
-        const nextText = rawPt && rawPt.requiredScale ? "TARGET · " + rawPt.requiredScale + "×" : "NEXT";
+        const nextText =
+          rawPt && rawPt.requiredScale
+            ? "TARGET · " + rawPt.requiredScale + "×"
+            : rawPt && rawPt.requiredFriction
+              ? "TARGET · " + (rawPt.requiredFriction === "high" ? "BRAKE" : "COAST")
+              : "NEXT";
         ctx.font = "bold 9px 'Segoe UI', sans-serif";
         const badgeW = Math.max(38, ctx.measureText(nextText).width + 12);
         const badgeH = 15;
