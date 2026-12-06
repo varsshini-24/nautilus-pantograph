@@ -19,6 +19,7 @@
   const WALL_TIP_RADIUS = 10;
   const POINT_HIT_RADIUS = 24;
   const MAX_STYLUS_SPEED = 115; // px/s in blueprint space
+  const PROGRESS_STORAGE_KEY = "nautilus-pantograph-cleared-v1";
 
   // DOM references
   const canvas = document.getElementById("game-canvas");
@@ -88,6 +89,40 @@
 
   let lastTimestamp = performance.now();
 
+  function loadSavedProgress() {
+    const cleared = new Set();
+    try {
+      const raw = window.localStorage.getItem(PROGRESS_STORAGE_KEY);
+      if (!raw) return cleared;
+      const parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed)) return cleared;
+      const validIds = new Set(
+        window.NAUTILUS_LEVELS.map(function (lvl) {
+          return lvl.id;
+        })
+      );
+      for (let i = 0; i < parsed.length; i++) {
+        if (typeof parsed[i] === "number" && validIds.has(parsed[i])) {
+          cleared.add(parsed[i]);
+        }
+      }
+    } catch (_) {
+      return new Set();
+    }
+    return cleared;
+  }
+
+  function saveProgress() {
+    try {
+      window.localStorage.setItem(
+        PROGRESS_STORAGE_KEY,
+        JSON.stringify(Array.from(state.completedLevels))
+      );
+    } catch (_) {
+      // Keep the game playable even when storage is disabled or throws
+    }
+  }
+
   // Mutable game state
   const state = {
     screen: "menu", // 'menu' | 'levels' | 'controls' | 'playing' | 'paused' | 'complete' | 'fail' | 'campaign'
@@ -99,7 +134,7 @@
     wallTip: { x: WALL_PIVOT.x, y: WALL_PIVOT.y },
     prevWallTip: { x: WALL_PIVOT.x, y: WALL_PIVOT.y },
     completedCount: 0,
-    completedLevels: new Set(),
+    completedLevels: loadSavedProgress(),
     hazardTimer: 0,
     hazardSnapshot: null,
     feedback: null, // { text, tone, timer }
@@ -480,6 +515,7 @@
 
         if (state.completedCount >= level.points.length) {
           state.completedLevels.add(level.id);
+          saveProgress();
           if (state.levelIndex === window.NAUTILUS_LEVELS.length - 1) {
             renderCampaignCompleteDetails();
             setScreen("campaign");
