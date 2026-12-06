@@ -150,6 +150,7 @@
   }
 
   function setScreen(nextScreen) {
+    const prevScreen = state.screen;
     state.screen = nextScreen;
     overlayMenu.classList.toggle("hidden", nextScreen !== "menu");
     overlayLevels.classList.toggle("hidden", nextScreen !== "levels");
@@ -173,7 +174,7 @@
       state.pointer.clickTarget = null;
     }
 
-    // Move keyboard focus to primary action when opening overlays
+    // Move keyboard focus to primary action or restore menu trigger when returning
     if (nextScreen === "complete") {
       btnNextLevel.focus();
     } else if (nextScreen === "fail") {
@@ -186,7 +187,13 @@
     } else if (nextScreen === "controls") {
       btnControlsBack.focus();
     } else if (nextScreen === "menu") {
-      btnPlay.focus();
+      if (prevScreen === "levels") {
+        btnLevelSelect.focus();
+      } else if (prevScreen === "controls") {
+        btnControls.focus();
+      } else {
+        btnPlay.focus();
+      }
     }
   }
 
@@ -1414,35 +1421,186 @@
   });
 
   // --- Menu & HUD Button Wiring ---
+  function createLevelPreviewSvg(lvl) {
+    const svgNs = "http://www.w3.org/2000/svg";
+    const vw = 220;
+    const vh = 96;
+
+    function mapX(dx) {
+      return ((dx + 345) / 690) * (vw - 12) + 6;
+    }
+    function mapY(dy) {
+      return ((dy + 225) / 450) * (vh - 10) + 5;
+    }
+
+    const svg = document.createElementNS(svgNs, "svg");
+    svg.setAttribute("class", "level-preview-svg");
+    svg.setAttribute("viewBox", "0 0 " + vw + " " + vh);
+    svg.setAttribute("aria-hidden", "true");
+
+    // Background & subtle blueprint grid
+    const bg = document.createElementNS(svgNs, "rect");
+    bg.setAttribute("x", "0.5");
+    bg.setAttribute("y", "0.5");
+    bg.setAttribute("width", String(vw - 1));
+    bg.setAttribute("height", String(vh - 1));
+    bg.setAttribute("rx", "3");
+    bg.setAttribute("fill", "#081726");
+    bg.setAttribute("stroke", "#255666");
+    svg.appendChild(bg);
+
+    let gridD = "";
+    for (let gx = 22; gx < vw; gx += 22) {
+      gridD += "M" + gx + " 1V" + (vh - 1) + " ";
+    }
+    for (let gy = 24; gy < vh; gy += 24) {
+      gridD += "M1 " + gy + "H" + (vw - 1) + " ";
+    }
+    const grid = document.createElementNS(svgNs, "path");
+    grid.setAttribute("d", gridD.trim());
+    grid.setAttribute("stroke", "#9be2f0");
+    grid.setAttribute("stroke-opacity", "0.1");
+    grid.setAttribute("stroke-width", "1");
+    svg.appendChild(grid);
+
+    // Optional pressure sweep preview bands from level hazard config
+    if (lvl.hazard && lvl.hazard.lanes) {
+      lvl.hazard.lanes.forEach(function (lane) {
+        const y1 = mapY(lane.minY);
+        const y2 = mapY(lane.maxY);
+        const band = document.createElementNS(svgNs, "rect");
+        band.setAttribute("x", "2");
+        band.setAttribute("y", y1.toFixed(1));
+        band.setAttribute("width", String(vw - 4));
+        band.setAttribute("height", Math.max(2, y2 - y1).toFixed(1));
+        band.setAttribute("fill", "#f2a93b");
+        band.setAttribute("fill-opacity", "0.09");
+        band.setAttribute("stroke", "#f2a93b");
+        band.setAttribute("stroke-opacity", "0.3");
+        band.setAttribute("stroke-width", "0.8");
+        band.setAttribute("stroke-dasharray", "3 3");
+        svg.appendChild(band);
+      });
+    }
+
+    // Bulkhead obstacles from level data
+    if (lvl.obstacles) {
+      lvl.obstacles.forEach(function (obs) {
+        const x1 = mapX(obs.x);
+        const y1 = mapY(obs.y);
+        const x2 = mapX(obs.x + obs.w);
+        const y2 = mapY(obs.y + obs.h);
+        const rect = document.createElementNS(svgNs, "rect");
+        rect.setAttribute("x", x1.toFixed(1));
+        rect.setAttribute("y", y1.toFixed(1));
+        rect.setAttribute("width", Math.max(2, x2 - x1).toFixed(1));
+        rect.setAttribute("height", Math.max(2, y2 - y1).toFixed(1));
+        rect.setAttribute("fill", "#16384d");
+        rect.setAttribute("stroke", "#3a7b8c");
+        rect.setAttribute("stroke-width", "1");
+        svg.appendChild(rect);
+      });
+    }
+
+    // Amber-lit hatch indicator if present (Level 4)
+    if (lvl.hatch) {
+      const hx = mapX(lvl.hatch.x);
+      const hy = mapY(lvl.hatch.y);
+      const hw = mapX(lvl.hatch.x + lvl.hatch.w) - hx;
+      const hh = mapY(lvl.hatch.y + lvl.hatch.h) - hy;
+      const hatch = document.createElementNS(svgNs, "rect");
+      hatch.setAttribute("x", hx.toFixed(1));
+      hatch.setAttribute("y", hy.toFixed(1));
+      hatch.setAttribute("width", Math.max(3, hw).toFixed(1));
+      hatch.setAttribute("height", Math.max(4, hh).toFixed(1));
+      hatch.setAttribute("fill", "#3b2c12");
+      hatch.setAttribute("stroke", "#f2a93b");
+      hatch.setAttribute("stroke-width", "1.1");
+      svg.appendChild(hatch);
+    }
+
+    // Initial wall tip position -> Point 1 dashed lead-in
+    const startWallX = mapX(lvl.startStylus.x * lvl.startScale);
+    const startWallY = mapY(lvl.startStylus.y * lvl.startScale);
+    if (lvl.points.length > 0) {
+      const lead = document.createElementNS(svgNs, "line");
+      lead.setAttribute("x1", startWallX.toFixed(1));
+      lead.setAttribute("y1", startWallY.toFixed(1));
+      lead.setAttribute("x2", mapX(lvl.points[0].dx).toFixed(1));
+      lead.setAttribute("y2", mapY(lvl.points[0].dy).toFixed(1));
+      lead.setAttribute("stroke", "#6ff7ff");
+      lead.setAttribute("stroke-opacity", "0.45");
+      lead.setAttribute("stroke-width", "1.2");
+      lead.setAttribute("stroke-dasharray", "3 2");
+      svg.appendChild(lead);
+
+      const startDot = document.createElementNS(svgNs, "circle");
+      startDot.setAttribute("cx", startWallX.toFixed(1));
+      startDot.setAttribute("cy", startWallY.toFixed(1));
+      startDot.setAttribute("r", "2.4");
+      startDot.setAttribute("fill", "#081726");
+      startDot.setAttribute("stroke", "#6ff7ff");
+      startDot.setAttribute("stroke-width", "1.3");
+      svg.appendChild(startDot);
+    }
+
+    // Main trace route polyline across lvl.points
+    if (lvl.points.length > 1) {
+      const poly = document.createElementNS(svgNs, "polyline");
+      poly.setAttribute(
+        "points",
+        lvl.points
+          .map(function (pt) {
+            return mapX(pt.dx).toFixed(1) + "," + mapY(pt.dy).toFixed(1);
+          })
+          .join(" ")
+      );
+      poly.setAttribute("fill", "none");
+      poly.setAttribute("stroke", "#7fd4e6");
+      poly.setAttribute("stroke-width", "1.8");
+      poly.setAttribute("stroke-linecap", "round");
+      poly.setAttribute("stroke-linejoin", "round");
+      svg.appendChild(poly);
+    }
+
+    // Route point nodes
+    lvl.points.forEach(function (pt, idx) {
+      const isLast = idx === lvl.points.length - 1;
+      const node = document.createElementNS(svgNs, "circle");
+      node.setAttribute("cx", mapX(pt.dx).toFixed(1));
+      node.setAttribute("cy", mapY(pt.dy).toFixed(1));
+      node.setAttribute("r", isLast ? "3.2" : "2.4");
+      node.setAttribute("fill", isLast ? "#ffd166" : "#b6ebf5");
+      svg.appendChild(node);
+    });
+
+    return svg;
+  }
+
   function buildLevelSelectList() {
     levelListEl.innerHTML = "";
     window.NAUTILUS_LEVELS.forEach(function (lvl, idx) {
-      const item = document.createElement("div");
-      item.className = "level-item";
-
-      const info = document.createElement("div");
-      info.className = "level-item-info";
-
-      const title = document.createElement("h3");
-      title.textContent = lvl.id + ". " + lvl.name;
-
-      const desc = document.createElement("p");
-      desc.textContent = lvl.subtitle;
-
-      info.appendChild(title);
-      info.appendChild(desc);
-
-      const playBtn = document.createElement("button");
-      playBtn.type = "button";
-      playBtn.className = "primary-btn";
-      playBtn.textContent = "Play";
-      playBtn.addEventListener("click", function () {
+      const cardBtn = document.createElement("button");
+      cardBtn.type = "button";
+      cardBtn.className = "level-card-btn";
+      cardBtn.addEventListener("click", function () {
         loadLevel(idx);
       });
 
-      item.appendChild(info);
-      item.appendChild(playBtn);
-      levelListEl.appendChild(item);
+      const title = document.createElement("span");
+      title.className = "level-card-title";
+      title.textContent = lvl.id + ". " + lvl.name;
+
+      const preview = createLevelPreviewSvg(lvl);
+
+      const desc = document.createElement("span");
+      desc.className = "level-card-desc";
+      desc.textContent = lvl.cardDescription || lvl.subtitle;
+
+      cardBtn.appendChild(title);
+      cardBtn.appendChild(preview);
+      cardBtn.appendChild(desc);
+      levelListEl.appendChild(cardBtn);
     });
   }
 
