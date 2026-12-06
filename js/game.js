@@ -489,37 +489,45 @@
     }
   }
 
+  let isLoadingLevel = false;
+
   function loadLevel(index) {
+    if (isLoadingLevel) return;
     const levels = getLevels();
     if (index < 0 || index >= levels.length) return;
-    state.levelIndex = index;
-    const level = getCurrentLevel();
+    isLoadingLevel = true;
+    try {
+      state.levelIndex = index;
+      const level = getCurrentLevel();
 
-    lastTimestamp = performance.now();
-    state.scale = level.startScale;
-    state.frictionMode = level.startFriction;
-    state.completedCount = 0;
-    state.elapsedTime = 0;
-    state.lastTimerText = "";
-    state.stylus = clampStylusToBounds({
-      x: BLUEPRINT_PIVOT.x + level.startStylus.x,
-      y: BLUEPRINT_PIVOT.y + level.startStylus.y
-    });
-    state.velocity = { x: 0, y: 0 };
-    state.wallTip = computeWallTip(state.stylus, state.scale);
-    state.prevWallTip = { x: state.wallTip.x, y: state.wallTip.y };
+      lastTimestamp = performance.now();
+      state.scale = level.startScale;
+      state.frictionMode = level.startFriction;
+      state.completedCount = 0;
+      state.elapsedTime = 0;
+      state.lastTimerText = "";
+      state.stylus = clampStylusToBounds({
+        x: BLUEPRINT_PIVOT.x + level.startStylus.x,
+        y: BLUEPRINT_PIVOT.y + level.startStylus.y
+      });
+      state.velocity = { x: 0, y: 0 };
+      state.wallTip = computeWallTip(state.stylus, state.scale);
+      state.prevWallTip = { x: state.wallTip.x, y: state.wallTip.y };
 
-    state.hazardTimer = 0;
-    state.hazardSnapshot = evaluateHazard(level, 0);
-    state.feedback = null;
-    state.bumpCooldown = 0;
-    state.orderHintCooldown = 0;
-    state.scalePulse = 0;
-    state.lastHintText = "";
-    clearInputState();
+      state.hazardTimer = 0;
+      state.hazardSnapshot = evaluateHazard(level, 0);
+      state.feedback = null;
+      state.bumpCooldown = 0;
+      state.orderHintCooldown = 0;
+      state.scalePulse = 0;
+      state.lastHintText = "";
+      clearInputState();
 
-    setScreen("playing");
-    syncHud();
+      setScreen("playing");
+      syncHud();
+    } finally {
+      isLoadingLevel = false;
+    }
   }
 
   function restartCurrentLevel() {
