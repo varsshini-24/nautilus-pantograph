@@ -45,13 +45,42 @@
         <div id="hint-banner" class="hint-banner hidden" role="status" aria-live="polite"></div>
 
         <!-- Main Menu Overlay -->
-        <section id="overlay-menu" class="overlay-panel" aria-labelledby="menu-title">
+        <section id="overlay-menu" class="overlay-panel menu-overlay" aria-labelledby="menu-title">
           <div class="panel-card menu-card">
-            <p class="station-tag">G1424 ABYSSAL RESEARCH STATION</p>
-            <h1 id="menu-title">Nautilus Pantograph</h1>
-            <p class="menu-objective">
-              Guide the miniature blueprint stylus to trace hull repairs across the linked trench wall.
-            </p>
+            <div class="menu-header">
+              <div class="menu-title-block">
+                <p class="station-tag">G1424 ABYSSAL RESEARCH STATION</p>
+                <h1 id="menu-title">Nautilus Pantograph</h1>
+                <p class="menu-objective">Scale the arm. Trace the blueprint.</p>
+              </div>
+
+              <div class="menu-schematic" aria-hidden="true">
+                <svg class="pantograph-svg" viewBox="0 0 184 124" width="184" height="124" fill="none" xmlns="http://www.w3.org/2000/svg">
+                  <!-- Blueprint frame & subtle grid -->
+                  <rect x="6" y="10" width="172" height="104" rx="4" fill="#091827" stroke="#255666" stroke-width="1.5"/>
+                  <path d="M38 10V114 M70 10V114 M102 10V114 M134 10V114 M6 36H178 M6 62H178 M6 88H178" stroke="#9be2f0" stroke-opacity="0.1" stroke-width="1"/>
+                  <!-- Small blueprint area -->
+                  <rect x="14" y="34" width="42" height="56" rx="2" fill="#0e2940" stroke="#7fd4e6" stroke-opacity="0.55" stroke-width="1.2"/>
+                  <!-- Coupling bar -->
+                  <line x1="35" y1="62" x2="108" y2="62" stroke="#2b6778" stroke-width="4"/>
+                  <line x1="35" y1="62" x2="108" y2="62" stroke="#4ec5d4" stroke-opacity="0.65" stroke-width="1.2"/>
+                  <!-- Blueprint arm -->
+                  <line x1="35" y1="62" x2="23" y2="78" stroke="#3a899c" stroke-width="2" stroke-linecap="round"/>
+                  <circle cx="35" cy="62" r="3.5" fill="#f2a93b" stroke="#4ec5d4" stroke-width="1.2"/>
+                  <circle cx="23" cy="78" r="3" fill="#6ff7ff" stroke="#ffffff" stroke-width="1.2"/>
+                  <!-- Wall pantograph scissor linkage -->
+                  <path d="M108 62 L123 30 L154 88 L139 98 Z" stroke="#2f7889" stroke-width="2.6" stroke-linejoin="round"/>
+                  <line x1="108" y1="62" x2="154" y2="88" stroke="#4ec5d4" stroke-opacity="0.38" stroke-width="1.2" stroke-dasharray="3 3"/>
+                  <!-- Target ring & joints -->
+                  <circle cx="154" cy="88" r="9.5" stroke="#ffd166" stroke-opacity="0.55" stroke-width="1.4"/>
+                  <circle cx="108" cy="62" r="4.5" fill="#f2a93b" stroke="#4ec5d4" stroke-width="1.5"/>
+                  <circle cx="123" cy="30" r="2.8" fill="#f2a93b"/>
+                  <circle cx="139" cy="98" r="2.8" fill="#f2a93b"/>
+                  <circle cx="154" cy="88" r="4.8" fill="#6ff7ff" stroke="#ffffff" stroke-width="1.5"/>
+                </svg>
+              </div>
+            </div>
+
             <div class="menu-actions">
               <button id="btn-play" class="primary-btn" type="button">Play</button>
               <button id="btn-level-select" class="secondary-btn" type="button">Level Select</button>
