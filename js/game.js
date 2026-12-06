@@ -22,6 +22,8 @@
   const PROGRESS_STORAGE_KEY = "nautilus-pantograph-cleared-v1";
   const BEST_TIMES_STORAGE_KEY = "nautilus-pantograph-best-times-v1";
   const SOUND_STORAGE_KEY = "nautilus-pantograph-sound-v1";
+  const BACKUP_FORMAT = "nautilus-pantograph-progress";
+  const BACKUP_VERSION = 1;
 
   // DOM references
   const canvas = document.getElementById("game-canvas");
@@ -61,6 +63,7 @@
   const recordsProgressSummaryEl = document.getElementById("records-progress-summary");
   const recordsTotalRowEl = document.getElementById("records-total-row");
   const recordsTotalValueEl = document.getElementById("records-total-value");
+  const recordsBackupStatusEl = document.getElementById("records-backup-status");
   const completeChamberEl = document.getElementById("complete-chamber");
   const completeSummaryEl = document.getElementById("complete-summary");
   const completeTimeEl = document.getElementById("complete-time");
@@ -80,6 +83,9 @@
   const btnControls = document.getElementById("btn-controls");
   const btnSoundMenu = document.getElementById("btn-sound-menu");
   const btnLevelsBack = document.getElementById("btn-levels-back");
+  const btnRecordsExport = document.getElementById("btn-records-export");
+  const btnRecordsImport = document.getElementById("btn-records-import");
+  const inputRecordsImport = document.getElementById("input-records-import");
   const btnRecordsBack = document.getElementById("btn-records-back");
   const btnControlsBack = document.getElementById("btn-controls-back");
   const btnPauseResume = document.getElementById("btn-pause-resume");
@@ -527,6 +533,7 @@
       const firstBtn = levelListEl.querySelector("button:not(:disabled)") || btnLevelsBack;
       if (firstBtn) firstBtn.focus();
     } else if (nextScreen === "records") {
+      clearRecordsBackupStatus();
       buildRecordsScreen();
       if (btnRecordsBack) btnRecordsBack.focus();
     } else if (nextScreen === "controls") {
@@ -2199,7 +2206,7 @@
       return cards.concat([btnLevelsBack]);
     }
     if (screen === "records") {
-      return [btnRecordsBack].filter(Boolean);
+      return [btnRecordsExport, btnRecordsImport, btnRecordsBack].filter(Boolean);
     }
     if (screen === "controls") return [btnControlsBack];
     if (screen === "playing") {
@@ -2548,6 +2555,171 @@
     }
   }
 
+  function setRecordsBackupStatus(text, tone) {
+    if (!recordsBackupStatusEl) return;
+    recordsBackupStatusEl.textContent = text;
+    recordsBackupStatusEl.classList.remove("hidden", "is-success", "is-error");
+    if (tone === "success") recordsBackupStatusEl.classList.add("is-success");
+    else if (tone === "error") recordsBackupStatusEl.classList.add("is-error");
+  }
+
+  function clearRecordsBackupStatus() {
+    if (!recordsBackupStatusEl) return;
+    recordsBackupStatusEl.textContent = "";
+    recordsBackupStatusEl.classList.add("hidden");
+    recordsBackupStatusEl.classList.remove("is-success", "is-error");
+  }
+
+  function createProgressBackupObject() {
+    const sortedCleared = Array.from(state.completedLevels).sort(function (a, b) {
+      return a - b;
+    });
+    const bestCopy = {};
+    getLevels().forEach(function (lvl) {
+      const val = state.bestTimes[lvl.id];
+      if (typeof val === "number" && Number.isFinite(val) && val >= 0) {
+        bestCopy[String(lvl.id)] = val;
+      }
+    });
+    return {
+      format: BACKUP_FORMAT,
+      version: BACKUP_VERSION,
+      exportedAt: new Date().toISOString(),
+      clearedChambers: sortedCleared,
+      bestTimes: bestCopy
+    };
+  }
+
+  function validateProgressBackup(rawText) {
+    let parsed;
+    try {
+      parsed = JSON.parse(rawText);
+    } catch (_) {
+      return { ok: false, error: "Import failed: malformed JSON file." };
+    }
+
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return { ok: false, error: "Import failed: backup root must be a JSON object." };
+    }
+
+    if (parsed.format !== BACKUP_FORMAT) {
+      return { ok: false, error: "Import failed: unrecognized backup format." };
+    }
+
+    if (parsed.version !== BACKUP_VERSION) {
+      return { ok: false, error: "Import failed: unsupported backup version." };
+    }
+
+    if (!Array.isArray(parsed.clearedChambers)) {
+      return { ok: false, error: "Import failed: clearedChambers must be an array." };
+    }
+
+    if (!parsed.bestTimes || typeof parsed.bestTimes !== "object" || Array.isArray(parsed.bestTimes)) {
+      return { ok: false, error: "Import failed: bestTimes must be an object." };
+    }
+
+    const validIds = new Set(
+      getLevels().map(function (lvl) {
+        return lvl.id;
+      })
+    );
+
+    const validatedCleared = [];
+    for (let i = 0; i < parsed.clearedChambers.length; i++) {
+      const id = parsed.clearedChambers[i];
+      if (!Number.isInteger(id) || !validIds.has(id)) {
+        return { ok: false, error: "Import failed: invalid chamber ID in clearedChambers." };
+      }
+      validatedCleared.push(id);
+    }
+
+    const validatedTimes = {};
+    const timeKeys = Object.keys(parsed.bestTimes);
+    for (let i = 0; i < timeKeys.length; i++) {
+      const key = timeKeys[i];
+      const numId = Number(key);
+      if (!Number.isInteger(numId) || String(numId) !== key || !validIds.has(numId)) {
+        return { ok: false, error: "Import failed: invalid chamber ID in bestTimes." };
+      }
+      const timeVal = parsed.bestTimes[key];
+      if (typeof timeVal !== "number" || !Number.isFinite(timeVal) || timeVal < 0) {
+        return { ok: false, error: "Import failed: invalid time value in bestTimes." };
+      }
+      validatedTimes[numId] = quantizeElapsedTenths(timeVal);
+    }
+
+    return {
+      ok: true,
+      clearedChambers: validatedCleared,
+      bestTimes: validatedTimes
+    };
+  }
+
+  function exportProgressBackup() {
+    const payload = createProgressBackupObject();
+    const json = JSON.stringify(payload, null, 2);
+    try {
+      const blob = new Blob([json], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "nautilus-pantograph-progress-v" + BACKUP_VERSION + ".json";
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      setTimeout(function () {
+        URL.revokeObjectURL(url);
+      }, 1000);
+      setRecordsBackupStatus(
+        "Exported progress (" + payload.clearedChambers.length + " cleared).",
+        "success"
+      );
+    } catch (_) {
+      setRecordsBackupStatus("Export failed in this browser environment.", "error");
+    }
+  }
+
+  function applyImportedProgress(rawText) {
+    const result = validateProgressBackup(rawText);
+    if (!result.ok) {
+      setRecordsBackupStatus(result.error, "error");
+      return false;
+    }
+
+    let addedClears = 0;
+    for (let i = 0; i < result.clearedChambers.length; i++) {
+      const id = result.clearedChambers[i];
+      if (!state.completedLevels.has(id)) {
+        state.completedLevels.add(id);
+        addedClears += 1;
+      }
+    }
+
+    let improvedTimes = 0;
+    const importedTimeIds = Object.keys(result.bestTimes);
+    for (let i = 0; i < importedTimeIds.length; i++) {
+      const id = Number(importedTimeIds[i]);
+      const importedTime = result.bestTimes[id];
+      const existing = state.bestTimes[id];
+      if (typeof existing !== "number" || !Number.isFinite(existing) || importedTime < existing) {
+        state.bestTimes[id] = importedTime;
+        improvedTimes += 1;
+      }
+    }
+
+    saveProgress();
+    saveBestTimes();
+    buildRecordsScreen();
+    buildLevelSelectList();
+    syncMenuActions();
+
+    setRecordsBackupStatus(
+      "Progress imported: +" + addedClears + " cleared, " + improvedTimes + " faster best time(s).",
+      "success"
+    );
+    return true;
+  }
+
   function buildRecordsScreen() {
     if (!recordsListEl) return;
     recordsListEl.innerHTML = "";
@@ -2644,6 +2816,32 @@
     if (state.screen !== "levels") return;
     setScreen("menu");
   });
+  if (btnRecordsExport) {
+    btnRecordsExport.addEventListener("click", function () {
+      if (state.screen !== "records") return;
+      exportProgressBackup();
+    });
+  }
+  if (btnRecordsImport && inputRecordsImport) {
+    btnRecordsImport.addEventListener("click", function () {
+      if (state.screen !== "records") return;
+      inputRecordsImport.value = "";
+      inputRecordsImport.click();
+    });
+    inputRecordsImport.addEventListener("change", function () {
+      if (state.screen !== "records") return;
+      const file = inputRecordsImport.files && inputRecordsImport.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function () {
+        applyImportedProgress(typeof reader.result === "string" ? reader.result : "");
+      };
+      reader.onerror = function () {
+        setRecordsBackupStatus("Import failed: could not read file.", "error");
+      };
+      reader.readAsText(file);
+    });
+  }
   if (btnRecordsBack) {
     btnRecordsBack.addEventListener("click", function () {
       if (state.screen !== "records") return;

@@ -130,7 +130,11 @@
               <span class="records-total-label">Total of Best Times</span>
               <span id="records-total-value" class="records-total-value">0:00.0</span>
             </div>
-            <div class="overlay-actions">
+            <p id="records-backup-status" class="records-backup-status hidden" role="status" aria-live="polite"></p>
+            <div class="overlay-actions records-actions">
+              <button id="btn-records-export" class="secondary-btn" type="button">Export Progress</button>
+              <button id="btn-records-import" class="secondary-btn" type="button">Import Progress</button>
+              <input id="input-records-import" class="sr-only-input" type="file" accept=".json,application/json" tabindex="-1" aria-hidden="true">
               <button id="btn-records-back" class="secondary-btn" type="button">Back to Menu</button>
             </div>
           </div>
