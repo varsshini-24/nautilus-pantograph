@@ -282,6 +282,7 @@ button:focus-visible {
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
+  outline: none;
 }
 
 /* Contextual Hint Banner (above stage, never covering the canvas) */
@@ -843,6 +844,7 @@ button:focus-visible {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 11px;
+  padding: 3px;
 }
 
 .levels-overlay .level-card-btn {

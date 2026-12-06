@@ -259,8 +259,12 @@
     // Move keyboard focus to primary action or restore trigger when returning
     if (nextScreen === "paused") {
       btnPauseResume.focus();
-    } else if (nextScreen === "playing" && prevScreen === "paused") {
-      btnPauseHud.focus();
+    } else if (nextScreen === "playing") {
+      if (prevScreen === "paused") {
+        btnPauseHud.focus();
+      } else if (prevScreen !== "playing") {
+        canvas.focus({ preventScroll: true });
+      }
     } else if (nextScreen === "complete") {
       btnNextLevel.focus();
     } else if (nextScreen === "fail") {
@@ -374,8 +378,15 @@
     }
 
     hudScaleValue.textContent = state.scale + "×";
-    btnScaleDown.disabled = state.scale <= SCALES[0];
-    btnScaleUp.disabled = state.scale >= SCALES[SCALES.length - 1];
+    const scaleDownDisabled = state.scale <= SCALES[0];
+    const scaleUpDisabled = state.scale >= SCALES[SCALES.length - 1];
+    if (document.activeElement === btnScaleDown && scaleDownDisabled) {
+      btnScaleUp.focus();
+    } else if (document.activeElement === btnScaleUp && scaleUpDisabled) {
+      btnScaleDown.focus();
+    }
+    btnScaleDown.disabled = scaleDownDisabled;
+    btnScaleUp.disabled = scaleUpDisabled;
 
     const isHigh = state.frictionMode === "high";
     btnFrictionToggle.textContent = isHigh ? "High Friction · Brake" : "Zero Friction · Coast";
@@ -1535,6 +1546,19 @@
   canvas.addEventListener("pointercancel", finishPointer);
 
   function getModalFocusables(screen) {
+    if (screen === "menu") return [btnPlay, btnLevelSelect, btnControls];
+    if (screen === "levels") {
+      const cards = Array.from(levelListEl.querySelectorAll("button:not(:disabled)"));
+      return cards.concat([btnLevelsBack]);
+    }
+    if (screen === "controls") return [btnControlsBack];
+    if (screen === "playing") {
+      return [btnScaleDown, btnScaleUp, btnFrictionToggle, btnPauseHud, btnRetryHud, btnMenuHud].filter(
+        function (btn) {
+          return !btn.disabled;
+        }
+      );
+    }
     if (screen === "paused") return [btnPauseResume, btnPauseRestart, btnPauseMenu];
     if (screen === "complete") return [btnNextLevel, btnCompleteRetry, btnCompleteMenu];
     if (screen === "fail") return [btnFailRetry, btnFailMenu];
