@@ -280,8 +280,10 @@
         PROGRESS_STORAGE_KEY,
         JSON.stringify(Array.from(state.completedLevels))
       );
+      return true;
     } catch (_) {
       // Keep the game playable even when storage is disabled or throws
+      return false;
     }
   }
 
@@ -315,8 +317,10 @@
         BEST_TIMES_STORAGE_KEY,
         JSON.stringify(state.bestTimes)
       );
+      return true;
     } catch (_) {
       // Keep the game playable even when storage is disabled or throws
+      return false;
     }
   }
 
@@ -2984,8 +2988,9 @@
   function setRecordsBackupStatus(text, tone) {
     if (!recordsBackupStatusEl) return;
     recordsBackupStatusEl.textContent = text;
-    recordsBackupStatusEl.classList.remove("hidden", "is-success", "is-error");
+    recordsBackupStatusEl.classList.remove("hidden", "is-success", "is-info", "is-error");
     if (tone === "success") recordsBackupStatusEl.classList.add("is-success");
+    else if (tone === "info") recordsBackupStatusEl.classList.add("is-info");
     else if (tone === "error") recordsBackupStatusEl.classList.add("is-error");
   }
 
@@ -2993,7 +2998,7 @@
     if (!recordsBackupStatusEl) return;
     recordsBackupStatusEl.textContent = "";
     recordsBackupStatusEl.classList.add("hidden");
-    recordsBackupStatusEl.classList.remove("is-success", "is-error");
+    recordsBackupStatusEl.classList.remove("is-success", "is-info", "is-error");
   }
 
   function createProgressBackupObject() {
@@ -3133,14 +3138,30 @@
       }
     }
 
-    saveProgress();
-    saveBestTimes();
+    if (addedClears === 0 && improvedTimes === 0) {
+      setRecordsBackupStatus(
+        "Backup valid — no new clears or faster best times to import.",
+        "info"
+      );
+      return true;
+    }
+
+    const savedClears = addedClears > 0 ? saveProgress() : true;
+    const savedTimes = improvedTimes > 0 ? saveBestTimes() : true;
     buildRecordsScreen();
     buildLevelSelectList();
     syncMenuActions();
 
+    if (!savedClears || !savedTimes) {
+      setRecordsBackupStatus(
+        "Imported in this session (+" + addedClears + " cleared, +" + improvedTimes + " faster best time(s)), but saving to browser storage failed.",
+        "error"
+      );
+      return false;
+    }
+
     setRecordsBackupStatus(
-      "Progress imported: +" + addedClears + " cleared, " + improvedTimes + " faster best time(s).",
+      "Progress imported & saved: +" + addedClears + " cleared, +" + improvedTimes + " faster best time(s).",
       "success"
     );
     return true;

@@ -1572,6 +1572,12 @@ button:focus-visible {
   color: #c9fff5;
 }
 
+.records-backup-status.is-info {
+  background: #102a3d;
+  border-color: #67d4f0;
+  color: #d9f6fb;
+}
+
 .records-backup-status.is-error {
   background: #3d1818;
   border-color: var(--danger-red);
