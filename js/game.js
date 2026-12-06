@@ -30,6 +30,10 @@
   const ctx = canvas.getContext("2d");
 
   const hudBar = document.getElementById("game-hud");
+  const practiceBar = document.getElementById("practice-bar");
+  const practiceDrillTabs = document.getElementById("practice-drill-tabs");
+  const btnPracticeReset = document.getElementById("btn-practice-reset");
+  const btnPracticeMenu = document.getElementById("btn-practice-menu");
   const controlFooter = document.getElementById("control-footer");
   const hintBanner = document.getElementById("hint-banner");
 
@@ -79,6 +83,7 @@
   const btnContinue = document.getElementById("btn-continue");
   const btnPlay = document.getElementById("btn-play");
   const btnLevelSelect = document.getElementById("btn-level-select");
+  const btnPractice = document.getElementById("btn-practice");
   const btnRecords = document.getElementById("btn-records");
   const btnControls = document.getElementById("btn-controls");
   const btnSoundMenu = document.getElementById("btn-sound-menu");
@@ -334,10 +339,37 @@
     };
   }
 
+  const PRACTICE_DRILLS = [
+    {
+      id: "free-room",
+      label: "Free Room",
+      name: "Free Room",
+      startStylus: { x: 0, y: 0 },
+      startScale: 2,
+      startFriction: "high",
+      points: [
+        { dx: -115, dy: -65 },
+        { dx: 115, dy: -65 },
+        { dx: 0, dy: 90 }
+      ],
+      obstacles: [],
+      hazard: null,
+      getHint: function (st) {
+        if (st.practiceCompleted) {
+          return "Practice complete! Press R or Reset Room to try again, or Back to Menu.";
+        }
+        return "Practice Lab (hazard-free): Steer on the left Blueprint, try Q/E scale and Space Brake/Coast. Hit Point " + (st.completedCount + 1) + ".";
+      }
+    }
+  ];
+
   // Mutable game state
   const state = {
-    screen: "menu", // 'menu' | 'levels' | 'controls' | 'playing' | 'paused' | 'complete' | 'fail' | 'campaign'
+    screen: "menu", // 'menu' | 'levels' | 'records' | 'controls' | 'playing' | 'paused' | 'complete' | 'fail' | 'campaign'
+    mode: "campaign", // 'campaign' | 'practice'
     levelIndex: 0,
+    practiceIndex: 0,
+    practiceCompleted: false,
     scale: 2,
     frictionMode: "high", // 'high' | 'zero'
     stylus: { x: BLUEPRINT_PIVOT.x, y: BLUEPRINT_PIVOT.y },
@@ -404,6 +436,9 @@
   }
 
   function getCurrentLevel() {
+    if (state.mode === "practice") {
+      return PRACTICE_DRILLS[state.practiceIndex] || PRACTICE_DRILLS[0];
+    }
     return getLevels()[state.levelIndex];
   }
 
@@ -471,7 +506,7 @@
       btnContinue.removeAttribute("aria-label");
     }
     if (btnSoundMenu) {
-      btnSoundMenu.classList.toggle("is-odd-span", canContinue);
+      btnSoundMenu.classList.toggle("is-odd-span", !canContinue);
     }
   }
 
@@ -496,6 +531,9 @@
       nextScreen === "fail" ||
       nextScreen === "campaign";
     hudBar.classList.toggle("hidden", !inStage);
+    if (practiceBar) {
+      practiceBar.classList.toggle("hidden", !(inStage && state.mode === "practice"));
+    }
     controlFooter.classList.toggle("hidden", !inStage);
 
     if (nextScreen !== "playing") {
@@ -545,6 +583,8 @@
         if (btnRecords) btnRecords.focus();
       } else if (prevScreen === "controls") {
         btnControls.focus();
+      } else if (state.mode === "practice" && btnPractice) {
+        btnPractice.focus();
       } else if (btnContinue && !btnContinue.classList.contains("hidden")) {
         btnContinue.focus();
       } else {
@@ -555,47 +595,85 @@
 
   let isLoadingLevel = false;
 
+  function setupRoomFromDefinition(def) {
+    lastTimestamp = performance.now();
+    state.scale = def.startScale;
+    state.frictionMode = def.startFriction;
+    state.completedCount = 0;
+    state.practiceCompleted = false;
+    state.elapsedTime = 0;
+    state.lastTimerText = "";
+    state.stylus = clampStylusToBounds({
+      x: BLUEPRINT_PIVOT.x + def.startStylus.x,
+      y: BLUEPRINT_PIVOT.y + def.startStylus.y
+    });
+    state.velocity = { x: 0, y: 0 };
+    state.wallTip = computeWallTip(state.stylus, state.scale);
+    state.prevWallTip = { x: state.wallTip.x, y: state.wallTip.y };
+
+    state.hazardTimer = 0;
+    state.hazardSnapshot = evaluateHazard(def, 0);
+    state.feedback = null;
+    state.bumpCooldown = 0;
+    state.orderHintCooldown = 0;
+    state.scalePulse = 0;
+    state.lastHintText = "";
+    clearInputState();
+
+    setScreen("playing");
+    syncHud();
+  }
+
   function loadLevel(index) {
     if (isLoadingLevel) return;
     const levels = getLevels();
     if (index < 0 || index >= levels.length) return;
     isLoadingLevel = true;
     try {
+      state.mode = "campaign";
       state.levelIndex = index;
-      const level = getCurrentLevel();
+      setupRoomFromDefinition(getCurrentLevel());
+    } finally {
+      isLoadingLevel = false;
+    }
+  }
 
-      lastTimestamp = performance.now();
-      state.scale = level.startScale;
-      state.frictionMode = level.startFriction;
-      state.completedCount = 0;
-      state.elapsedTime = 0;
-      state.lastTimerText = "";
-      state.stylus = clampStylusToBounds({
-        x: BLUEPRINT_PIVOT.x + level.startStylus.x,
-        y: BLUEPRINT_PIVOT.y + level.startStylus.y
+  function buildPracticeDrillTabs() {
+    if (!practiceDrillTabs) return;
+    practiceDrillTabs.innerHTML = "";
+    PRACTICE_DRILLS.forEach(function (drill, idx) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "practice-drill-btn" + (idx === state.practiceIndex ? " is-active" : "");
+      btn.textContent = drill.label;
+      btn.setAttribute("aria-pressed", idx === state.practiceIndex ? "true" : "false");
+      btn.addEventListener("click", function () {
+        loadPractice(idx);
       });
-      state.velocity = { x: 0, y: 0 };
-      state.wallTip = computeWallTip(state.stylus, state.scale);
-      state.prevWallTip = { x: state.wallTip.x, y: state.wallTip.y };
+      practiceDrillTabs.appendChild(btn);
+    });
+  }
 
-      state.hazardTimer = 0;
-      state.hazardSnapshot = evaluateHazard(level, 0);
-      state.feedback = null;
-      state.bumpCooldown = 0;
-      state.orderHintCooldown = 0;
-      state.scalePulse = 0;
-      state.lastHintText = "";
-      clearInputState();
-
-      setScreen("playing");
-      syncHud();
+  function loadPractice(drillIndex) {
+    if (isLoadingLevel) return;
+    const idx = Math.max(0, Math.min(PRACTICE_DRILLS.length - 1, drillIndex || 0));
+    isLoadingLevel = true;
+    try {
+      state.mode = "practice";
+      state.practiceIndex = idx;
+      buildPracticeDrillTabs();
+      setupRoomFromDefinition(getCurrentLevel());
     } finally {
       isLoadingLevel = false;
     }
   }
 
   function restartCurrentLevel() {
-    loadLevel(state.levelIndex);
+    if (state.mode === "practice") {
+      loadPractice(state.practiceIndex);
+    } else {
+      loadLevel(state.levelIndex);
+    }
   }
 
   function setScale(delta) {
@@ -667,7 +745,7 @@
 
   function syncHudTimer() {
     if (!hudTimer) return;
-    const text = "Time " + formatElapsedTime(state.elapsedTime);
+    const text = state.mode === "practice" ? "Practice" : "Time " + formatElapsedTime(state.elapsedTime);
     if (text !== state.lastTimerText) {
       hudTimer.textContent = text;
       state.lastTimerText = text;
@@ -676,8 +754,12 @@
 
   function syncHud() {
     const level = getCurrentLevel();
-    hudLevelName.textContent = level.id + ". " + level.name;
+    hudLevelName.textContent =
+      state.mode === "practice" ? "Practice: " + level.name : level.id + ". " + level.name;
     hudProgress.textContent = "Trace " + state.completedCount + " / " + level.points.length;
+    if (btnRetryHud) {
+      btnRetryHud.textContent = state.mode === "practice" ? "Reset (R)" : "Retry (R)";
+    }
     syncHudTimer();
 
     // Rebuild or update segmented trace indicator using the level's actual point count
@@ -712,7 +794,10 @@
     btnFrictionToggle.classList.toggle("friction-zero", !isHigh);
 
     hudHazardStatus.classList.remove("hidden", "is-safe", "is-telegraph", "is-active");
-    if (level.hazard && state.hazardSnapshot) {
+    if (state.mode === "practice") {
+      hudHazardStatus.textContent = "Hazard-Free";
+      hudHazardStatus.classList.add("is-safe");
+    } else if (level.hazard && state.hazardSnapshot) {
       if (state.hazardSnapshot.phase === "telegraph") {
         hudHazardStatus.textContent = "Pressure: Warning " + state.hazardSnapshot.remaining.toFixed(1) + "s";
         hudHazardStatus.classList.add("is-telegraph");
@@ -844,6 +929,13 @@
         syncHud();
 
         if (state.completedCount >= level.points.length) {
+          if (state.mode === "practice") {
+            state.practiceCompleted = true;
+            cueToPlay = "clear";
+            showFeedback("Practice target complete!", "success");
+            syncHud();
+            break;
+          }
           state.completedLevels.add(level.id);
           saveProgress();
           const timeResult = recordCompletionTime(level.id, state.elapsedTime);
@@ -2197,7 +2289,7 @@
 
   function getModalFocusables(screen) {
     if (screen === "menu") {
-      return [btnContinue, btnPlay, btnLevelSelect, btnRecords, btnControls, btnSoundMenu].filter(function (btn) {
+      return [btnContinue, btnPlay, btnLevelSelect, btnPractice, btnRecords, btnControls, btnSoundMenu].filter(function (btn) {
         return btn && !btn.classList.contains("hidden");
       });
     }
@@ -2210,11 +2302,16 @@
     }
     if (screen === "controls") return [btnControlsBack];
     if (screen === "playing") {
-      return [btnScaleDown, btnScaleUp, btnFrictionToggle, btnSoundHud, btnPauseHud, btnRetryHud, btnMenuHud].filter(
-        function (btn) {
-          return !btn.disabled;
-        }
-      );
+      const base = [btnScaleDown, btnScaleUp, btnFrictionToggle, btnSoundHud, btnPauseHud, btnRetryHud, btnMenuHud];
+      if (state.mode === "practice" && practiceBar) {
+        const pBtns = Array.from(practiceBar.querySelectorAll("button"));
+        return base.concat(pBtns).filter(function (btn) {
+          return btn && !btn.disabled;
+        });
+      }
+      return base.filter(function (btn) {
+        return !btn.disabled;
+      });
     }
     if (screen === "paused") return [btnPauseResume, btnPauseRestart, btnPauseMenu];
     if (screen === "complete") return [btnNextLevel, btnCompleteRetry, btnCompleteMenu];
@@ -2808,6 +2905,24 @@
     if (state.screen !== "menu") return;
     setScreen("levels");
   });
+  if (btnPractice) {
+    btnPractice.addEventListener("click", function () {
+      if (state.screen !== "menu") return;
+      loadPractice(0);
+    });
+  }
+  if (btnPracticeReset) {
+    btnPracticeReset.addEventListener("click", function () {
+      if (state.screen !== "playing" || state.mode !== "practice") return;
+      restartCurrentLevel();
+    });
+  }
+  if (btnPracticeMenu) {
+    btnPracticeMenu.addEventListener("click", function () {
+      if (state.screen !== "playing" || state.mode !== "practice") return;
+      setScreen("menu");
+    });
+  }
   if (btnRecords) {
     btnRecords.addEventListener("click", function () {
       if (state.screen !== "menu") return;
