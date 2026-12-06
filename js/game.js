@@ -20,6 +20,7 @@
   const POINT_HIT_RADIUS = 24;
   const MAX_STYLUS_SPEED = 115; // px/s in blueprint space
   const PROGRESS_STORAGE_KEY = "nautilus-pantograph-cleared-v1";
+  const SOUND_STORAGE_KEY = "nautilus-pantograph-sound-v1";
 
   // DOM references
   const canvas = document.getElementById("game-canvas");
@@ -39,6 +40,7 @@
   const btnScaleUp = document.getElementById("btn-scale-up");
   const btnFrictionToggle = document.getElementById("btn-friction-toggle");
   const btnPauseHud = document.getElementById("btn-pause-hud");
+  const btnSoundHud = document.getElementById("btn-sound-hud");
   const btnRetryHud = document.getElementById("btn-retry-hud");
   const btnMenuHud = document.getElementById("btn-menu-hud");
 
@@ -62,6 +64,7 @@
   const btnPlay = document.getElementById("btn-play");
   const btnLevelSelect = document.getElementById("btn-level-select");
   const btnControls = document.getElementById("btn-controls");
+  const btnSoundMenu = document.getElementById("btn-sound-menu");
   const btnLevelsBack = document.getElementById("btn-levels-back");
   const btnControlsBack = document.getElementById("btn-controls-back");
   const btnPauseResume = document.getElementById("btn-pause-resume");
@@ -97,6 +100,115 @@
   }
 
   let lastTimestamp = performance.now();
+  let hasUserInteracted = false;
+  let audioCtx = null;
+  let activeAudioNodes = [];
+
+  function loadSoundPreference() {
+    try {
+      const raw = window.localStorage.getItem(SOUND_STORAGE_KEY);
+      if (raw === "off" || raw === "false") return false;
+      return true;
+    } catch (_) {
+      return true;
+    }
+  }
+
+  function saveSoundPreference() {
+    try {
+      window.localStorage.setItem(
+        SOUND_STORAGE_KEY,
+        state.soundEnabled ? "on" : "off"
+      );
+    } catch (_) {
+      // Keep the game playable even when storage is disabled or throws
+    }
+  }
+
+  function markUserInteraction(e) {
+    if (e && e.isTrusted === false) return;
+    hasUserInteracted = true;
+  }
+
+  function stopActiveCueNodes() {
+    for (let i = 0; i < activeAudioNodes.length; i++) {
+      const node = activeAudioNodes[i];
+      try {
+        node.stop(0);
+      } catch (_) {}
+      try {
+        node.disconnect();
+      } catch (_) {}
+    }
+    activeAudioNodes = [];
+  }
+
+  function playSoundCue(cueType) {
+    if (!state.soundEnabled || !hasUserInteracted) return;
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      if (!audioCtx) {
+        audioCtx = new AudioCtx();
+      }
+      if (audioCtx.state === "suspended" && typeof audioCtx.resume === "function") {
+        audioCtx.resume().catch(function () {});
+      }
+
+      stopActiveCueNodes();
+
+      const specs =
+        cueType === "campaign"
+          ? {
+              wave: "triangle",
+              notes: [
+                { freq: 523.25, delay: 0, dur: 0.11, gain: 0.09 },
+                { freq: 659.25, delay: 0.09, dur: 0.11, gain: 0.09 },
+                { freq: 783.99, delay: 0.18, dur: 0.12, gain: 0.09 },
+                { freq: 1046.5, delay: 0.28, dur: 0.3, gain: 0.11 }
+              ]
+            }
+          : cueType === "clear"
+            ? {
+                wave: "triangle",
+                notes: [
+                  { freq: 523.25, delay: 0, dur: 0.11, gain: 0.09 },
+                  { freq: 659.25, delay: 0.09, dur: 0.11, gain: 0.09 },
+                  { freq: 783.99, delay: 0.18, dur: 0.22, gain: 0.1 }
+                ]
+              }
+            : {
+                wave: "sine",
+                notes: [
+                  { freq: 587.33, delay: 0, dur: 0.07, gain: 0.08 },
+                  { freq: 880, delay: 0.055, dur: 0.11, gain: 0.09 }
+                ]
+              };
+
+      const now = audioCtx.currentTime;
+      for (let i = 0; i < specs.notes.length; i++) {
+        const note = specs.notes[i];
+        const startAt = now + note.delay;
+        const stopAt = startAt + note.dur;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = specs.wave;
+        osc.frequency.setValueAtTime(note.freq, startAt);
+
+        gain.gain.setValueAtTime(0.0001, startAt);
+        gain.gain.exponentialRampToValueAtTime(note.gain, startAt + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.0001, stopAt);
+
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(startAt);
+        osc.stop(stopAt + 0.01);
+        activeAudioNodes.push(osc);
+      }
+    } catch (_) {
+      // Keep gameplay unaffected if Web Audio is unavailable or blocked
+    }
+  }
 
   function loadSavedProgress() {
     const cleared = new Set();
@@ -144,6 +256,7 @@
     prevWallTip: { x: WALL_PIVOT.x, y: WALL_PIVOT.y },
     completedCount: 0,
     completedLevels: loadSavedProgress(),
+    soundEnabled: loadSoundPreference(),
     hazardTimer: 0,
     hazardSnapshot: null,
     feedback: null, // { text, tone, timer }
@@ -356,6 +469,28 @@
     syncHud();
   }
 
+  function syncSoundToggleUi() {
+    const label = state.soundEnabled ? "Sound: On" : "Sound: Off";
+    const pressed = state.soundEnabled ? "true" : "false";
+    [btnSoundHud, btnSoundMenu].forEach(function (btn) {
+      if (!btn) return;
+      btn.textContent = label;
+      btn.setAttribute("aria-pressed", pressed);
+      btn.classList.toggle("is-muted", !state.soundEnabled);
+    });
+  }
+
+  function toggleSound() {
+    state.soundEnabled = !state.soundEnabled;
+    saveSoundPreference();
+    syncSoundToggleUi();
+    if (state.soundEnabled) {
+      playSoundCue("seal");
+    } else {
+      stopActiveCueNodes();
+    }
+  }
+
   function toggleFriction() {
     if (state.screen !== "playing") return;
     state.frictionMode = state.frictionMode === "high" ? "zero" : "high";
@@ -519,6 +654,7 @@
   function checkPointSweeps(prevTip, currTip) {
     if (state.screen !== "playing") return;
     const level = getCurrentLevel();
+    let cueToPlay = null;
 
     while (state.completedCount < level.points.length) {
       const target = level.points[state.completedCount];
@@ -537,9 +673,11 @@
           state.completedLevels.add(level.id);
           saveProgress();
           if (state.levelIndex === window.NAUTILUS_LEVELS.length - 1) {
+            cueToPlay = "campaign";
             renderCampaignCompleteDetails();
             setScreen("campaign");
           } else {
+            cueToPlay = "clear";
             const nextLevel = window.NAUTILUS_LEVELS[state.levelIndex + 1];
             completeChamberEl.textContent = level.id + ". " + level.name;
             completeSummaryEl.textContent =
@@ -550,6 +688,7 @@
           }
           break;
         }
+        cueToPlay = "seal";
       } else {
         // Explain why touching an out-of-order point does not lock yet
         if (state.orderHintCooldown <= 0) {
@@ -565,6 +704,10 @@
         }
         break;
       }
+    }
+
+    if (cueToPlay) {
+      playSoundCue(cueToPlay);
     }
   }
 
@@ -1864,14 +2007,14 @@
   canvas.addEventListener("pointercancel", finishPointer);
 
   function getModalFocusables(screen) {
-    if (screen === "menu") return [btnPlay, btnLevelSelect, btnControls];
+    if (screen === "menu") return [btnPlay, btnLevelSelect, btnControls, btnSoundMenu];
     if (screen === "levels") {
       const cards = Array.from(levelListEl.querySelectorAll("button:not(:disabled)"));
       return cards.concat([btnLevelsBack]);
     }
     if (screen === "controls") return [btnControlsBack];
     if (screen === "playing") {
-      return [btnScaleDown, btnScaleUp, btnFrictionToggle, btnPauseHud, btnRetryHud, btnMenuHud].filter(
+      return [btnScaleDown, btnScaleUp, btnFrictionToggle, btnSoundHud, btnPauseHud, btnRetryHud, btnMenuHud].filter(
         function (btn) {
           return !btn.disabled;
         }
@@ -2187,6 +2330,10 @@
     }
   }
 
+  window.addEventListener("pointerdown", markUserInteraction, true);
+  window.addEventListener("keydown", markUserInteraction, true);
+  window.addEventListener("click", markUserInteraction, true);
+
   btnPlay.addEventListener("click", function () {
     if (state.screen !== "menu") return;
     loadLevel(0);
@@ -2198,6 +2345,10 @@
   btnControls.addEventListener("click", function () {
     if (state.screen !== "menu") return;
     setScreen("controls");
+  });
+  btnSoundMenu.addEventListener("click", function () {
+    if (state.screen !== "menu") return;
+    toggleSound();
   });
   btnLevelsBack.addEventListener("click", function () {
     if (state.screen !== "levels") return;
@@ -2216,6 +2367,9 @@
   });
   btnFrictionToggle.addEventListener("click", function () {
     toggleFriction();
+  });
+  btnSoundHud.addEventListener("click", function () {
+    toggleSound();
   });
   btnPauseHud.addEventListener("click", function () {
     if (state.screen === "playing") {
@@ -2294,6 +2448,7 @@
   }
 
   // Initialize UI and start loop
+  syncSoundToggleUi();
   buildLevelSelectList();
   loadLevel(0);
   setScreen("menu");

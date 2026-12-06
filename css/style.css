@@ -232,6 +232,12 @@ button:focus-visible {
   color: #ffe0a3;
 }
 
+.sound-btn.is-muted {
+  background: #102030;
+  border-color: #2b4d5c;
+  color: var(--text-dim);
+}
+
 .primary-btn {
   padding: 10px 20px;
   font-size: 0.96rem;
