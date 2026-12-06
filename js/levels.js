@@ -456,5 +456,112 @@ window.NAUTILUS_LEVELS = [
       }
       return "Step down to Point 6 to seal the relay.";
     }
+  },
+  {
+    id: 7,
+    name: "Abyssal Gate",
+    subtitle: "Thread the entry lock, time the gate surges, and scale to 4× to unseal the Abyssal Gate hatch.",
+    cardDescription: "Master scale, Brake/Coast, and sweep timing.",
+    startStylus: { x: -70, y: 12.5 },
+    startScale: 2,
+    startFriction: "high",
+    points: [
+      { dx: -135, dy: -85 },
+      { dx: 115, dy: -85 },
+      { dx: 115, dy: 5 },
+      { dx: 115, dy: 135 },
+      { dx: -135, dy: 145 },
+      { dx: 205, dy: 15 },
+      { dx: 285, dy: -115 }
+    ],
+    obstacles: [
+      { x: -235, y: -35, w: 60, h: 120, label: "GATE WEST" },
+      { x: -100, y: -35, w: 105, h: 80, label: "GATE CORE" },
+      { x: 165, y: -135, w: 60, h: 95, label: "GATE EAST" }
+    ],
+    ventGrilles: [
+      { x: -295, y: -165, w: 68, h: 38, label: "VENT A" },
+      { x: 175, y: 155, w: 68, h: 38, label: "VENT B" }
+    ],
+    safeZone: { x: 65, y: -25, w: 160, h: 60, label: "SAFE BAY" },
+    hatch: { x: 308, y: -180, w: 32, h: 64, label: "HATCH" },
+    hazard: {
+      bandHeight: 80,
+      telegraphDuration: 2.5,
+      activeDuration: 2.8,
+      cooldownDuration: 1.5,
+      lanes: [
+        {
+          name: "UPPER GATE SURGE",
+          minY: -185,
+          maxY: -30,
+          direction: 1
+        },
+        {
+          name: "LOWER GATE SURGE",
+          minY: 45,
+          maxY: 200,
+          direction: -1
+        }
+      ]
+    },
+    getHint: function (state) {
+      const snap = state.hazardSnapshot;
+      const isUpper = snap && snap.lane.direction > 0;
+      const isLower = snap && snap.lane.direction < 0;
+
+      if (state.completedCount === 0) {
+        if (isUpper && snap.phase === "active") {
+          return "Goal: Seal all 7 gate points to open the hatch. Wait in the entry slot until the upper surge clears.";
+        }
+        if (isUpper && snap.phase === "telegraph") {
+          return "Goal: Seal all 7 gate points to open the hatch. Upper warning is safe — rise to Point 1 or wait in the slot.";
+        }
+        return "Goal: Seal all 7 gate points to open the hatch. Upper zone clear — trace up to Point 1 at 2×.";
+      }
+      if (state.completedCount === 1) {
+        if (isUpper && snap.phase === "active") {
+          return "Wait below the upper band, then cross at 2× to Point 2.";
+        }
+        return "Trace across above the Gate Core to Point 2.";
+      }
+      if (state.completedCount === 2) {
+        return "Drop into the central Safe Bay to lock Point 3.";
+      }
+      if (state.completedCount === 3) {
+        if (state.scale < 3) {
+          return "Point 4 needs 3× reach — press E or + while resting in the Safe Bay.";
+        }
+        if (isLower && snap.phase === "active") {
+          return "Hold inside the Safe Bay until the lower gate surge passes.";
+        }
+        if (isLower && snap.phase === "telegraph") {
+          return "Lower warning — wait in the Safe Bay or drop to Point 4.";
+        }
+        return "Lower lane clear — drop to Point 4 at 3×.";
+      }
+      if (state.completedCount === 4) {
+        if (isLower && snap.phase === "active") {
+          return "Wait clear of the lower band, then cross west to Point 5.";
+        }
+        if (state.frictionMode === "high") {
+          return "Lower span clear — Coast or steer west beneath the Gate Core to Point 5.";
+        }
+        return "Coast west across the lower lane to Point 5.";
+      }
+      if (state.completedCount === 5) {
+        if (isLower && snap.phase === "active") {
+          return "Wait above or below the lower surge before returning to the Safe Bay at Point 6.";
+        }
+        return "Return diagonally into the east Safe Bay to lock Point 6.";
+      }
+      if (state.scale < 4) {
+        return "Final target requires 4× reach — press E or + inside the Safe Bay.";
+      }
+      if (isUpper && snap.phase === "active") {
+        return "Wait in the Safe Bay until the upper surge passes, then seal Point 7 beside the hatch.";
+      }
+      return "Upper gate clear — trace to Point 7 beside the hatch to finish!";
+    }
   }
 ];
