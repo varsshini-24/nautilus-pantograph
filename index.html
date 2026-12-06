@@ -141,15 +141,19 @@
         </section>
 
         <!-- Level Complete Overlay -->
-        <section id="overlay-complete" class="overlay-panel hidden" aria-labelledby="complete-title">
-          <div class="panel-card status-card">
+        <section id="overlay-complete" class="overlay-panel complete-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="complete-title">
+          <div class="panel-card status-card complete-card">
             <p class="status-kicker">TRACE SEALED</p>
             <h2 id="complete-title">Level Complete</h2>
+            <p id="complete-chamber" class="complete-chamber"></p>
             <p id="complete-summary" class="status-summary"></p>
-            <div class="overlay-actions">
+            <p id="complete-next" class="complete-next"></p>
+            <div class="complete-actions">
               <button id="btn-next-level" class="primary-btn" type="button">Next Level</button>
-              <button id="btn-complete-retry" class="secondary-btn" type="button">Retry (R)</button>
-              <button id="btn-complete-menu" class="secondary-btn" type="button">Main Menu</button>
+              <div class="complete-secondary-actions">
+                <button id="btn-complete-retry" class="secondary-btn" type="button">Retry (R)</button>
+                <button id="btn-complete-menu" class="secondary-btn" type="button">Main Menu</button>
+              </div>
             </div>
           </div>
         </section>

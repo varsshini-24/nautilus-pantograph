@@ -50,7 +50,9 @@
   const overlayCampaign = document.getElementById("overlay-campaign");
 
   const levelListEl = document.getElementById("level-list");
+  const completeChamberEl = document.getElementById("complete-chamber");
   const completeSummaryEl = document.getElementById("complete-summary");
+  const completeNextEl = document.getElementById("complete-next");
   const campaignSummaryEl = document.getElementById("campaign-summary");
 
   // Buttons inside overlays
@@ -463,9 +465,12 @@
             }
             setScreen("campaign");
           } else {
+            const nextLevel = window.NAUTILUS_LEVELS[state.levelIndex + 1];
+            completeChamberEl.textContent = level.id + ". " + level.name;
             completeSummaryEl.textContent =
-              "Level " + level.id + " (" + level.name + ") trace completed (" +
-              level.points.length + " / " + level.points.length + " points).";
+              state.completedCount + " of " + level.points.length + " points traced.";
+            completeNextEl.textContent =
+              "Next Chamber: " + nextLevel.id + ". " + nextLevel.name;
             setScreen("complete");
           }
           break;

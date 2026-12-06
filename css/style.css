@@ -460,6 +460,114 @@ button:focus-visible {
   border-color: var(--danger-red);
 }
 
+/* Level Complete Overlay (keeps finished chamber visible behind it) */
+.complete-overlay {
+  background: rgba(5, 13, 22, 0.56);
+}
+
+.complete-overlay .complete-card {
+  width: min(430px, 100%);
+  padding: 22px 24px;
+  background-color: rgba(11, 27, 44, 0.94);
+  background-image:
+    linear-gradient(rgba(155, 226, 240, 0.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(155, 226, 240, 0.04) 1px, transparent 1px);
+  background-size: 20px 20px;
+  border-color: #2c6577;
+  box-shadow: inset 0 0 0 1px rgba(78, 197, 212, 0.16), 0 12px 30px rgba(0, 0, 0, 0.65);
+}
+
+.complete-overlay .complete-card h2 {
+  margin-bottom: 6px;
+}
+
+.complete-chamber {
+  margin: 0 0 6px;
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: #6ff7ff;
+}
+
+.complete-overlay .status-summary {
+  margin-bottom: 12px;
+  color: var(--blueprint-pale);
+}
+
+.complete-next {
+  margin: 0 auto 16px;
+  padding: 6px 12px;
+  max-width: 300px;
+  background: #0e2236;
+  border: 1px solid var(--teal-frame);
+  border-radius: 4px;
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: #9debe2;
+}
+
+.complete-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.complete-actions .primary-btn {
+  width: min(240px, 100%);
+}
+
+.complete-secondary-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+
+@media (max-width: 680px) {
+  .complete-overlay {
+    padding: 8px;
+  }
+
+  .complete-overlay .complete-card {
+    padding: 10px 14px;
+  }
+
+  .complete-overlay .status-kicker {
+    margin-bottom: 2px;
+    font-size: 0.7rem;
+  }
+
+  .complete-overlay .complete-card h2 {
+    margin-bottom: 2px;
+    font-size: 1.1rem;
+  }
+
+  .complete-chamber {
+    margin-bottom: 2px;
+    font-size: 0.92rem;
+  }
+
+  .complete-overlay .status-summary {
+    margin-bottom: 6px;
+    font-size: 0.82rem;
+  }
+
+  .complete-next {
+    margin-bottom: 8px;
+    padding: 4px 8px;
+    font-size: 0.8rem;
+  }
+
+  .complete-actions {
+    gap: 6px;
+  }
+
+  .complete-actions button {
+    padding: 6px 12px;
+    font-size: 0.84rem;
+  }
+}
+
 /* Pause Overlay (keeps frozen chamber visible behind it) */
 .pause-overlay {
   background: rgba(5, 13, 22, 0.56);
