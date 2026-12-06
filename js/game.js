@@ -356,9 +356,81 @@
       hazard: null,
       getHint: function (st) {
         if (st.practiceCompleted) {
-          return "Practice complete! Press R or Reset Room to try again, or Back to Menu.";
+          return "Practice complete! Press R or Reset Room to try again, or choose a drill above.";
         }
         return "Practice Lab (hazard-free): Steer on the left Blueprint, try Q/E scale and Space Brake/Coast. Hit Point " + (st.completedCount + 1) + ".";
+      }
+    },
+    {
+      id: "scale-2x",
+      label: "Scale 2×",
+      name: "Scale 2× Drill",
+      targetScale: 2,
+      startStylus: { x: -40, y: 0 },
+      startScale: 3,
+      startFriction: "high",
+      points: [
+        { dx: 90, dy: -50, requiredScale: 2 }
+      ],
+      obstacles: [],
+      hazard: null,
+      getHint: function (st) {
+        if (st.practiceCompleted) {
+          return "2× Drill complete! Fine control at 2× keeps tight moves precise. Press R to repeat.";
+        }
+        if (st.scale !== 2) {
+          return "Target Scale: 2× — Press Q or click - to step down to 2×, then steer to Point 1.";
+        }
+        return "Target Scale: 2× active — guide the wall tip to Point 1.";
+      }
+    },
+    {
+      id: "scale-3x",
+      label: "Scale 3×",
+      name: "Scale 3× Drill",
+      targetScale: 3,
+      startStylus: { x: 0, y: 0 },
+      startScale: 2,
+      startFriction: "high",
+      points: [
+        { dx: 205, dy: -90, requiredScale: 3 }
+      ],
+      obstacles: [],
+      hazard: null,
+      getHint: function (st) {
+        if (st.practiceCompleted) {
+          return "3× Drill complete! Medium 3× projection reaches mid-wall targets. Press R to repeat.";
+        }
+        if (st.scale < 3) {
+          return "Target Scale: 3× — Point 1 is beyond 2× reach. Press E or click + for 3×.";
+        }
+        if (st.scale > 3) {
+          return "Target Scale: 3× — Press Q or click - to set exactly 3×, then hit Point 1.";
+        }
+        return "Target Scale: 3× active — steer to Point 1.";
+      }
+    },
+    {
+      id: "scale-4x",
+      label: "Scale 4×",
+      name: "Scale 4× Drill",
+      targetScale: 4,
+      startStylus: { x: 0, y: 0 },
+      startScale: 2,
+      startFriction: "high",
+      points: [
+        { dx: 295, dy: 80, requiredScale: 4 }
+      ],
+      obstacles: [],
+      hazard: null,
+      getHint: function (st) {
+        if (st.practiceCompleted) {
+          return "4× Drill complete! Maximum 4× reach extends to outer wall targets. Press R to repeat.";
+        }
+        if (st.scale < 4) {
+          return "Target Scale: 4× — Press E or click + until scale reaches 4×, then steer to Point 1.";
+        }
+        return "Target Scale: 4× active — guide the wall tip to Point 1.";
       }
     }
   ];
@@ -745,7 +817,11 @@
 
   function syncHudTimer() {
     if (!hudTimer) return;
-    const text = state.mode === "practice" ? "Practice" : "Time " + formatElapsedTime(state.elapsedTime);
+    const level = getCurrentLevel();
+    const text =
+      state.mode === "practice"
+        ? (level && level.targetScale ? "Target " + level.targetScale + "×" : "Practice")
+        : "Time " + formatElapsedTime(state.elapsedTime);
     if (text !== state.lastTimerText) {
       hudTimer.textContent = text;
       state.lastTimerText = text;
@@ -924,15 +1000,33 @@
 
       const dist = distancePointToSegment(worldTarget, prevTip, currTip);
       if (dist <= POINT_HIT_RADIUS) {
+        if (target.requiredScale && state.scale !== target.requiredScale) {
+          if (state.orderHintCooldown <= 0) {
+            showFeedback(
+              "Set scale to " + target.requiredScale + "× first (Q / E)",
+              "warn"
+            );
+            state.orderHintCooldown = 1.1;
+          }
+          break;
+        }
         state.completedCount += 1;
-        showFeedback("Point " + state.completedCount + " locked!", "success");
+        showFeedback(
+          target.requiredScale
+            ? target.requiredScale + "× projection locked!"
+            : "Point " + state.completedCount + " locked!",
+          "success"
+        );
         syncHud();
 
         if (state.completedCount >= level.points.length) {
           if (state.mode === "practice") {
             state.practiceCompleted = true;
             cueToPlay = "clear";
-            showFeedback("Practice target complete!", "success");
+            showFeedback(
+              level.targetScale ? level.targetScale + "× drill complete!" : "Practice target complete!",
+              "success"
+            );
             syncHud();
             break;
           }
@@ -2077,7 +2171,10 @@
         ctx.fillText(String(i + 1), pt.x, pt.y + 0.5);
 
         // Concise NEXT pill label positioned cleanly inside the wall panel
-        const badgeW = 38;
+        const rawPt = level.points[i];
+        const nextText = rawPt && rawPt.requiredScale ? "TARGET · " + rawPt.requiredScale + "×" : "NEXT";
+        ctx.font = "bold 9px 'Segoe UI', sans-serif";
+        const badgeW = Math.max(38, ctx.measureText(nextText).width + 12);
         const badgeH = 15;
         const badgeY = pt.y - WALL_PANEL.y < 86 ? pt.y + 26 : pt.y - 34;
         ctx.fillStyle = "rgba(31, 22, 6, 0.94)";
@@ -2087,10 +2184,9 @@
         ctx.strokeRect(pt.x - badgeW * 0.5, badgeY - badgeH * 0.5, badgeW, badgeH);
 
         ctx.fillStyle = "#ffd166";
-        ctx.font = "bold 9px 'Segoe UI', sans-serif";
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        ctx.fillText("NEXT", pt.x, badgeY + 0.5);
+        ctx.fillText(nextText, pt.x, badgeY + 0.5);
       } else {
         // Upcoming point: smaller dashed circle
         ctx.save();
