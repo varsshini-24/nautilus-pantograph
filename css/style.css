@@ -434,11 +434,17 @@ button:focus-visible {
 }
 
 .menu-actions {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
-  max-width: 260px;
+  max-width: 340px;
   margin: 0 auto;
+}
+
+.menu-actions #btn-continue,
+.menu-actions #btn-play.primary-btn,
+.menu-actions #btn-sound-menu.is-odd-span {
+  grid-column: 1 / -1;
 }
 
 .menu-actions .primary-btn {
@@ -1126,6 +1132,143 @@ button:focus-visible {
   }
 }
 
+/* Campaign Records Overlay */
+.records-overlay {
+  background-color: rgba(6, 15, 26, 0.9);
+  background-image:
+    linear-gradient(rgba(155, 226, 240, 0.06) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(155, 226, 240, 0.06) 1px, transparent 1px);
+  background-size: 28px 28px;
+}
+
+.records-overlay .records-card {
+  width: min(600px, 100%);
+  padding: 18px 22px;
+  background-color: #0b1b2c;
+  border-color: #2c6577;
+  box-shadow: inset 0 0 0 1px rgba(78, 197, 212, 0.16), 0 12px 30px rgba(0, 0, 0, 0.6);
+  scrollbar-width: thin;
+  scrollbar-color: #2c6577 #0b1b2c;
+}
+
+.records-header {
+  margin-bottom: 12px;
+}
+
+.records-header-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+
+.records-header h2 {
+  margin: 0;
+}
+
+.records-list {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.record-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 11px;
+  background: #0e2236;
+  border: 1px solid var(--teal-frame);
+  border-radius: 5px;
+}
+
+.record-row.is-completed {
+  border-color: #3f9c92;
+  background: #0e2738;
+}
+
+.record-name {
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--blueprint-pale);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.record-status {
+  padding: 2px 7px;
+  border-radius: 3px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.record-status.is-completed {
+  background: #123c3a;
+  border: 1px solid #5eead4;
+  color: #b7fff2;
+}
+
+.record-status.is-open {
+  background: #123347;
+  border: 1px solid #3c8899;
+  color: #b6ebf5;
+}
+
+.record-status.is-locked {
+  background: #102030;
+  border: 1px solid #2b4d5c;
+  color: #7d9aa6;
+}
+
+.record-best {
+  min-width: 78px;
+  text-align: right;
+  font-size: 0.86rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: #ffd166;
+  white-space: nowrap;
+}
+
+.record-best.is-empty {
+  color: var(--text-dim);
+  font-weight: 500;
+}
+
+.records-total-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 12px;
+  margin-bottom: 12px;
+  background: #112a3d;
+  border: 1px solid #ffd166;
+  border-radius: 5px;
+}
+
+.records-total-label {
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--blueprint-pale);
+}
+
+.records-total-value {
+  font-size: 0.98rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: #ffd166;
+}
+
 /* Controls Overlay & List */
 .controls-overlay {
   background-color: rgba(6, 15, 26, 0.9);
@@ -1318,7 +1461,9 @@ code {
     font-size: 0.86rem;
   }
 
-  .menu-actions #btn-continue:not(.hidden) {
+  .menu-actions #btn-continue:not(.hidden),
+  .menu-actions #btn-play.primary-btn,
+  .menu-actions #btn-sound-menu.is-odd-span {
     grid-column: 1 / -1;
   }
 

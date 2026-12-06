@@ -48,6 +48,7 @@
 
   const overlayMenu = document.getElementById("overlay-menu");
   const overlayLevels = document.getElementById("overlay-levels");
+  const overlayRecords = document.getElementById("overlay-records");
   const overlayControls = document.getElementById("overlay-controls");
   const overlayPause = document.getElementById("overlay-pause");
   const overlayComplete = document.getElementById("overlay-complete");
@@ -56,6 +57,10 @@
 
   const levelListEl = document.getElementById("level-list");
   const levelsProgressSummaryEl = document.getElementById("levels-progress-summary");
+  const recordsListEl = document.getElementById("records-list");
+  const recordsProgressSummaryEl = document.getElementById("records-progress-summary");
+  const recordsTotalRowEl = document.getElementById("records-total-row");
+  const recordsTotalValueEl = document.getElementById("records-total-value");
   const completeChamberEl = document.getElementById("complete-chamber");
   const completeSummaryEl = document.getElementById("complete-summary");
   const completeTimeEl = document.getElementById("complete-time");
@@ -71,9 +76,11 @@
   const btnContinue = document.getElementById("btn-continue");
   const btnPlay = document.getElementById("btn-play");
   const btnLevelSelect = document.getElementById("btn-level-select");
+  const btnRecords = document.getElementById("btn-records");
   const btnControls = document.getElementById("btn-controls");
   const btnSoundMenu = document.getElementById("btn-sound-menu");
   const btnLevelsBack = document.getElementById("btn-levels-back");
+  const btnRecordsBack = document.getElementById("btn-records-back");
   const btnControlsBack = document.getElementById("btn-controls-back");
   const btnPauseResume = document.getElementById("btn-pause-resume");
   const btnPauseRestart = document.getElementById("btn-pause-restart");
@@ -457,6 +464,9 @@
       btnContinue.removeAttribute("title");
       btnContinue.removeAttribute("aria-label");
     }
+    if (btnSoundMenu) {
+      btnSoundMenu.classList.toggle("is-odd-span", canContinue);
+    }
   }
 
   function setScreen(nextScreen) {
@@ -464,6 +474,9 @@
     state.screen = nextScreen;
     overlayMenu.classList.toggle("hidden", nextScreen !== "menu");
     overlayLevels.classList.toggle("hidden", nextScreen !== "levels");
+    if (overlayRecords) {
+      overlayRecords.classList.toggle("hidden", nextScreen !== "records");
+    }
     overlayControls.classList.toggle("hidden", nextScreen !== "controls");
     overlayPause.classList.toggle("hidden", nextScreen !== "paused");
     overlayComplete.classList.toggle("hidden", nextScreen !== "complete");
@@ -513,11 +526,16 @@
       buildLevelSelectList();
       const firstBtn = levelListEl.querySelector("button:not(:disabled)") || btnLevelsBack;
       if (firstBtn) firstBtn.focus();
+    } else if (nextScreen === "records") {
+      buildRecordsScreen();
+      if (btnRecordsBack) btnRecordsBack.focus();
     } else if (nextScreen === "controls") {
       btnControlsBack.focus();
     } else if (nextScreen === "menu") {
       if (prevScreen === "levels") {
         btnLevelSelect.focus();
+      } else if (prevScreen === "records") {
+        if (btnRecords) btnRecords.focus();
       } else if (prevScreen === "controls") {
         btnControls.focus();
       } else if (btnContinue && !btnContinue.classList.contains("hidden")) {
@@ -2172,13 +2190,16 @@
 
   function getModalFocusables(screen) {
     if (screen === "menu") {
-      return [btnContinue, btnPlay, btnLevelSelect, btnControls, btnSoundMenu].filter(function (btn) {
+      return [btnContinue, btnPlay, btnLevelSelect, btnRecords, btnControls, btnSoundMenu].filter(function (btn) {
         return btn && !btn.classList.contains("hidden");
       });
     }
     if (screen === "levels") {
       const cards = Array.from(levelListEl.querySelectorAll("button:not(:disabled)"));
       return cards.concat([btnLevelsBack]);
+    }
+    if (screen === "records") {
+      return [btnRecordsBack].filter(Boolean);
     }
     if (screen === "controls") return [btnControlsBack];
     if (screen === "playing") {
@@ -2527,6 +2548,62 @@
     }
   }
 
+  function buildRecordsScreen() {
+    if (!recordsListEl) return;
+    recordsListEl.innerHTML = "";
+    const levels = getLevels();
+    let clearedCount = 0;
+    let totalBestSeconds = 0;
+    let allHaveTimes = levels.length > 0;
+
+    levels.forEach(function (lvl) {
+      const playable = isLevelPlayable(lvl);
+      const completed = state.completedLevels.has(lvl.id);
+      if (completed) clearedCount += 1;
+
+      const bestTime = state.bestTimes[lvl.id];
+      const hasValidTime = typeof bestTime === "number" && Number.isFinite(bestTime) && bestTime >= 0;
+      if (hasValidTime) {
+        totalBestSeconds += bestTime;
+      } else {
+        allHaveTimes = false;
+      }
+
+      const li = document.createElement("li");
+      li.className = "record-row" + (completed ? " is-completed" : "");
+
+      const nameEl = document.createElement("span");
+      nameEl.className = "record-name";
+      nameEl.textContent = lvl.id + ". " + lvl.name;
+
+      const statusEl = document.createElement("span");
+      statusEl.className =
+        "record-status " + (completed ? "is-completed" : playable ? "is-open" : "is-locked");
+      statusEl.textContent = completed ? "Cleared" : playable ? "Open" : "Locked";
+
+      const bestEl = document.createElement("span");
+      bestEl.className = "record-best" + (hasValidTime ? "" : " is-empty");
+      bestEl.textContent = hasValidTime ? formatElapsedTime(bestTime) : "—";
+
+      li.appendChild(nameEl);
+      li.appendChild(statusEl);
+      li.appendChild(bestEl);
+      recordsListEl.appendChild(li);
+    });
+
+    if (recordsProgressSummaryEl) {
+      recordsProgressSummaryEl.textContent =
+        clearedCount + " of " + levels.length + " chambers cleared";
+    }
+
+    if (recordsTotalRowEl && recordsTotalValueEl) {
+      recordsTotalRowEl.classList.toggle("hidden", !allHaveTimes);
+      if (allHaveTimes) {
+        recordsTotalValueEl.textContent = formatElapsedTime(totalBestSeconds);
+      }
+    }
+  }
+
   window.addEventListener("pointerdown", markUserInteraction, true);
   window.addEventListener("keydown", markUserInteraction, true);
   window.addEventListener("click", markUserInteraction, true);
@@ -2549,6 +2626,12 @@
     if (state.screen !== "menu") return;
     setScreen("levels");
   });
+  if (btnRecords) {
+    btnRecords.addEventListener("click", function () {
+      if (state.screen !== "menu") return;
+      setScreen("records");
+    });
+  }
   btnControls.addEventListener("click", function () {
     if (state.screen !== "menu") return;
     setScreen("controls");
@@ -2561,6 +2644,12 @@
     if (state.screen !== "levels") return;
     setScreen("menu");
   });
+  if (btnRecordsBack) {
+    btnRecordsBack.addEventListener("click", function () {
+      if (state.screen !== "records") return;
+      setScreen("menu");
+    });
+  }
   btnControlsBack.addEventListener("click", function () {
     if (state.screen !== "controls") return;
     setScreen("menu");

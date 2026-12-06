@@ -91,6 +91,7 @@
               <button id="btn-continue" class="primary-btn hidden" type="button">Continue Campaign</button>
               <button id="btn-play" class="primary-btn" type="button">Play</button>
               <button id="btn-level-select" class="secondary-btn" type="button">Level Select</button>
+              <button id="btn-records" class="secondary-btn" type="button">Records</button>
               <button id="btn-controls" class="secondary-btn" type="button">Controls</button>
               <button id="btn-sound-menu" class="secondary-btn sound-btn" type="button" aria-pressed="true">Sound: On</button>
             </div>
@@ -110,6 +111,27 @@
             <div id="level-list" class="level-list"></div>
             <div class="overlay-actions">
               <button id="btn-levels-back" class="secondary-btn" type="button">Back to Menu</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Campaign Records Overlay -->
+        <section id="overlay-records" class="overlay-panel records-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="records-title">
+          <div class="panel-card records-card">
+            <div class="records-header">
+              <p class="station-tag">STATION LOG</p>
+              <div class="records-header-row">
+                <h2 id="records-title">Campaign Records</h2>
+                <span id="records-progress-summary" class="levels-progress-summary">0 of 7 chambers cleared</span>
+              </div>
+            </div>
+            <ul id="records-list" class="records-list" aria-label="Chamber records"></ul>
+            <div id="records-total-row" class="records-total-row hidden">
+              <span class="records-total-label">Total of Best Times</span>
+              <span id="records-total-value" class="records-total-value">0:00.0</span>
+            </div>
+            <div class="overlay-actions">
+              <button id="btn-records-back" class="secondary-btn" type="button">Back to Menu</button>
             </div>
           </div>
         </section>
