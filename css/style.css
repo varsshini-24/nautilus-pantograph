@@ -1020,6 +1020,11 @@ button:focus-visible {
     font-size: 0.78rem;
   }
 
+  .record-replay-btn {
+    padding: 4px 8px;
+    font-size: 0.72rem;
+  }
+
   .records-total-row {
     padding: 7px 9px;
     margin-bottom: 8px;
@@ -1425,10 +1430,10 @@ button:focus-visible {
 
 .record-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
   align-items: center;
-  gap: 10px;
-  padding: 8px 11px;
+  gap: 8px 10px;
+  padding: 7px 11px;
   background: #0e2236;
   border: 1px solid var(--teal-frame);
   border-radius: 5px;
@@ -1489,6 +1494,27 @@ button:focus-visible {
 .record-best.is-empty {
   color: var(--text-dim);
   font-weight: 500;
+}
+
+.record-replay-btn {
+  padding: 4px 10px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  border-radius: 4px;
+  border: 1px solid #3c8899;
+  background: #13364b;
+  color: #d9f6fb;
+  white-space: nowrap;
+}
+
+.record-replay-btn:hover:not(:disabled) {
+  background: #1a4a66;
+  border-color: var(--teal-accent);
+}
+
+.record-replay-btn:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
 }
 
 .records-total-row {
@@ -1742,11 +1768,21 @@ code {
     display: none;
   }
 
+  .record-row {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 5px 8px;
+  }
+
   .record-name {
+    grid-column: 1 / -1;
     white-space: normal;
     overflow: visible;
     text-overflow: clip;
     line-height: 1.2;
+  }
+
+  .record-best {
+    text-align: left;
   }
 }
 

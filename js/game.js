@@ -2588,7 +2588,10 @@
       return cards.concat([btnLevelsBack]);
     }
     if (screen === "records") {
-      return [btnRecordsExport, btnRecordsImport, btnRecordsBack].filter(Boolean);
+      const replayBtns = recordsListEl
+        ? Array.from(recordsListEl.querySelectorAll(".record-replay-btn:not(:disabled)"))
+        : [];
+      return replayBtns.concat([btnRecordsExport, btnRecordsImport, btnRecordsBack]).filter(Boolean);
     }
     if (screen === "controls") return [btnControlsBack];
     if (screen === "playing") {
@@ -3151,7 +3154,7 @@
     let totalBestSeconds = 0;
     let allHaveTimes = levels.length > 0;
 
-    levels.forEach(function (lvl) {
+    levels.forEach(function (lvl, idx) {
       const playable = isLevelPlayable(lvl);
       const completed = state.completedLevels.has(lvl.id);
       if (completed) clearedCount += 1;
@@ -3180,9 +3183,24 @@
       bestEl.className = "record-best" + (hasValidTime ? "" : " is-empty");
       bestEl.textContent = hasValidTime ? formatElapsedTime(bestTime) : "—";
 
+      const replayBtn = document.createElement("button");
+      replayBtn.type = "button";
+      replayBtn.className = "record-replay-btn";
+      replayBtn.textContent = completed ? "Replay" : "Play";
+      replayBtn.disabled = !playable;
+      replayBtn.setAttribute(
+        "aria-label",
+        (completed ? "Replay Chamber " : "Play Chamber ") + lvl.id + ": " + lvl.name
+      );
+      replayBtn.addEventListener("click", function () {
+        if (state.screen !== "records" || !playable) return;
+        loadLevel(idx);
+      });
+
       li.appendChild(nameEl);
       li.appendChild(statusEl);
       li.appendChild(bestEl);
+      li.appendChild(replayBtn);
       recordsListEl.appendChild(li);
     });
 
