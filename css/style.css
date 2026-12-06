@@ -535,12 +535,22 @@ button:focus-visible {
 }
 
 @media (max-width: 680px) {
+  .overlay-panel {
+    position: fixed;
+    inset: 0;
+    padding: 14px;
+  }
+
+  .panel-card {
+    max-height: calc(100vh - 28px);
+  }
+
   .complete-overlay {
-    padding: 8px;
+    padding: 14px;
   }
 
   .complete-overlay .complete-card {
-    padding: 10px 14px;
+    padding: 14px 16px;
   }
 
   .complete-overlay .status-kicker {

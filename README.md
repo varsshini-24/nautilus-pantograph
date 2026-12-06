@@ -15,10 +15,11 @@ No build step or external dependencies are required:
 
 ## Controls
 
-- **Move Stylus:** `WASD` or `Arrow Keys`, or click / drag inside the left **Blueprint Stylus** panel.
-- **Adjust Scale:** `Q` / `E` or the `-` / `+` HUD buttons (`2×`, `3×`, `4×`).
-- **Switch Friction:** `Space` or the **Friction** HUD button.
-- **Retry Level:** `R` or the **Retry** button.
+- **Steer Stylus:** `WASD` or `Arrow Keys`, or click, tap, and drag inside the left **Blueprint (Steer)** pad.
+- **Adjust Scale (`2×`, `3×`, `4×`):** `Q` / `E` or the `-` / `+` HUD buttons.
+- **Switch Friction (Brake / Coast):** `Space` or the **Friction** HUD button.
+- **Pause & Retry:** `Esc` or **Pause**; `R` or **Retry**.
+- **Sound Cues:** Toggle **Sound: On / Off** from the Main Menu or top HUD (saved separately from chamber progress).
 
 ## How the Pantograph & Friction Work
 
@@ -36,9 +37,12 @@ wall tip = wall pivot + (stylus position - blueprint pivot) * scale
 - **HIGH (Brake):** Applies strong damping so the stylus slows and stops quickly when input stops, ideal for tight turns and precise alignment.
 - **ZERO (Coast):** Removes damping so the stylus keeps gliding when input stops (with speed capped for predictability), ideal for crossing wide open spans.
 
-## Levels
+## Chambers
 
-1. **First Trace:** Introduces movement, friction toggling, and scaling from `2×` to `3×` to reach outer targets.
+1. **First Trace:** Introduces stylus steering, `2×` to `3×` scaling, and friction switching.
 2. **Ballast Crossing:** Combines a wide zero-friction coasting channel, a tight high-friction corner, and a `2×` precision passage.
-3. **Pressure Line:** Adds a sweeping crushing depth pressure band with a striped warning preview before becoming active.
-4. **Vent Lock:** Final four-stage repair chamber combining a `2×` tight turn, a wide optional coasting corridor, `3×`/`4×` outer hatch targets, and sweeping vent pressure bands with a central Safe Bay.
+3. **Pressure Line:** Adds sweeping crushing-depth pressure bands with striped warning previews before becoming active.
+4. **Vent Lock:** Combines a `2×` tight turn, optional coasting corridor, `3×`/`4×` outer hatch targets, and sweeping vent pressure bands with a central Safe Bay.
+5. **Echo Junction:** Teaches mid-trace scale transitions from `2×` through `3×` to a `4×` outer relay target.
+6. **Tidal Relay:** Pairs Brake/Coast crossings with alternating North/South tidal sweeps and a sheltered Safe Bay.
+7. **Abyssal Gate:** Seven-point campaign finale combining scale shifts (`2×` → `3×` → `4×`), ordered tracing, timed gate sweeps, and the Abyssal Gate hatch.
