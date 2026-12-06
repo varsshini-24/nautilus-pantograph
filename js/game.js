@@ -54,6 +54,7 @@
   const completeSummaryEl = document.getElementById("complete-summary");
   const completeNextEl = document.getElementById("complete-next");
   const campaignSummaryEl = document.getElementById("campaign-summary");
+  const campaignChambersEl = document.getElementById("campaign-chambers");
 
   // Buttons inside overlays
   const btnPlay = document.getElementById("btn-play");
@@ -221,7 +222,7 @@
     } else if (nextScreen === "fail") {
       btnFailRetry.focus();
     } else if (nextScreen === "campaign") {
-      btnCampaignReplay.focus();
+      btnCampaignMenu.focus();
     } else if (nextScreen === "levels") {
       const firstBtn = levelListEl.querySelector("button");
       if (firstBtn) firstBtn.focus();
@@ -458,11 +459,7 @@
 
         if (state.completedCount >= level.points.length) {
           if (state.levelIndex === window.NAUTILUS_LEVELS.length - 1) {
-            if (campaignSummaryEl) {
-              campaignSummaryEl.textContent =
-                "All " + window.NAUTILUS_LEVELS.length +
-                " abyssal bulkhead traces are sealed. Station G1424 is clear for deep-trench operation.";
-            }
+            renderCampaignCompleteDetails();
             setScreen("campaign");
           } else {
             const nextLevel = window.NAUTILUS_LEVELS[state.levelIndex + 1];
@@ -1517,6 +1514,21 @@
   });
 
   // --- Menu & HUD Button Wiring ---
+  function renderCampaignCompleteDetails() {
+    if (campaignSummaryEl) {
+      campaignSummaryEl.textContent = window.NAUTILUS_LEVELS.length + " chambers cleared";
+    }
+    if (campaignChambersEl) {
+      campaignChambersEl.innerHTML = "";
+      window.NAUTILUS_LEVELS.forEach(function (lvl) {
+        const li = document.createElement("li");
+        li.className = "campaign-chamber-item";
+        li.textContent = lvl.id + ". " + lvl.name;
+        campaignChambersEl.appendChild(li);
+      });
+    }
+  }
+
   function createLevelPreviewSvg(lvl) {
     const svgNs = "http://www.w3.org/2000/svg";
     const vw = 220;

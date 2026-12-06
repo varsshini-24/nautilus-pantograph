@@ -174,17 +174,18 @@
         </section>
 
         <!-- Campaign Complete Overlay -->
-        <section id="overlay-campaign" class="overlay-panel hidden" aria-labelledby="campaign-title">
-          <div class="panel-card status-card">
+        <section id="overlay-campaign" class="overlay-panel campaign-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="campaign-title">
+          <div class="panel-card status-card campaign-card">
             <p class="status-kicker">STATION HULL STABILIZED</p>
             <h2 id="campaign-title">Campaign Complete</h2>
-            <p id="campaign-summary" class="status-summary">
-              All four abyssal bulkhead traces are sealed. Station G1424 is clear for deep-trench operation.
-            </p>
-            <div class="overlay-actions">
-              <button id="btn-campaign-replay" class="primary-btn" type="button">Play Again</button>
-              <button id="btn-campaign-levels" class="secondary-btn" type="button">Level Select</button>
-              <button id="btn-campaign-menu" class="secondary-btn" type="button">Main Menu</button>
+            <p id="campaign-summary" class="status-summary">4 chambers cleared</p>
+            <ul id="campaign-chambers" class="campaign-chambers" aria-label="Cleared chambers"></ul>
+            <div class="campaign-actions">
+              <button id="btn-campaign-menu" class="primary-btn" type="button">Main Menu</button>
+              <div class="campaign-secondary-actions">
+                <button id="btn-campaign-replay" class="secondary-btn" type="button">Play Again</button>
+                <button id="btn-campaign-levels" class="secondary-btn" type="button">Level Select</button>
+              </div>
             </div>
           </div>
         </section>
