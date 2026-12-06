@@ -1375,35 +1375,132 @@
       }
     }
 
-    // Draw numbered tracing points
+    // Draw numbered tracing points with distinct shapes/labels per state
     for (let i = 0; i < worldPts.length; i++) {
       const pt = worldPts[i];
       const isDone = i < state.completedCount;
       const isNext = i === state.completedCount;
 
-      if (isNext) {
-        const pulse = 18 + Math.sin(state.time * 5) * 4;
-        ctx.strokeStyle = "rgba(255, 209, 102, 0.55)";
-        ctx.lineWidth = 2.5;
+      if (isDone) {
+        // Sealed point: solid hexagon + checkmark badge + teal palette
+        const r = 13.5;
+        ctx.beginPath();
+        for (let s = 0; s < 6; s++) {
+          const angle = (Math.PI / 3) * s - Math.PI / 6;
+          const vx = pt.x + Math.cos(angle) * r;
+          const vy = pt.y + Math.sin(angle) * r;
+          if (s === 0) ctx.moveTo(vx, vy);
+          else ctx.lineTo(vx, vy);
+        }
+        ctx.closePath();
+        ctx.fillStyle = "#165952";
+        ctx.fill();
+        ctx.strokeStyle = "#5eead4";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.fillStyle = "#c9fff5";
+        ctx.font = "bold 12px 'Segoe UI', sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(String(i + 1), pt.x, pt.y + 0.5);
+
+        // Small corner checkmark badge for sealed state
+        const cx = pt.x + 11;
+        const cy = pt.y - 11;
+        ctx.fillStyle = "#5eead4";
+        ctx.beginPath();
+        ctx.arc(cx, cy, 6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = "#072624";
+        ctx.lineWidth = 1.8;
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+        ctx.beginPath();
+        ctx.moveTo(cx - 2.6, cy + 0.2);
+        ctx.lineTo(cx - 0.6, cy + 2.3);
+        ctx.lineTo(cx + 2.8, cy - 2.1);
+        ctx.stroke();
+      } else if (isNext) {
+        // Next required point: pulsing outer ring, reticle ticks, double outline, and NEXT badge
+        const pulse = 21 + Math.sin(state.time * 5) * 3.5;
+        ctx.strokeStyle = "rgba(255, 209, 102, 0.52)";
+        ctx.lineWidth = 2;
         ctx.beginPath();
         ctx.arc(pt.x, pt.y, pulse, 0, Math.PI * 2);
         ctx.stroke();
+
+        // Cardinal crosshair ticks around next point
+        ctx.strokeStyle = "#ffd166";
+        ctx.lineWidth = 2.2;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(pt.x, pt.y - 24);
+        ctx.lineTo(pt.x, pt.y - 17);
+        ctx.moveTo(pt.x, pt.y + 17);
+        ctx.lineTo(pt.x, pt.y + 24);
+        ctx.moveTo(pt.x - 24, pt.y);
+        ctx.lineTo(pt.x - 17, pt.y);
+        ctx.moveTo(pt.x + 17, pt.y);
+        ctx.lineTo(pt.x + 24, pt.y);
+        ctx.stroke();
+
+        ctx.fillStyle = "#6b4a10";
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, 15, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = "#ffd166";
+        ctx.lineWidth = 3;
+        ctx.stroke();
+
+        ctx.strokeStyle = "#fff6cf";
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, 11.5, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.fillStyle = "#ffffff";
+        ctx.font = "bold 13px 'Segoe UI', sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(String(i + 1), pt.x, pt.y + 0.5);
+
+        // Concise NEXT pill label positioned cleanly inside the wall panel
+        const badgeW = 38;
+        const badgeH = 15;
+        const badgeY = pt.y - WALL_PANEL.y < 86 ? pt.y + 26 : pt.y - 34;
+        ctx.fillStyle = "rgba(31, 22, 6, 0.94)";
+        ctx.fillRect(pt.x - badgeW * 0.5, badgeY - badgeH * 0.5, badgeW, badgeH);
+        ctx.strokeStyle = "#ffd166";
+        ctx.lineWidth = 1.2;
+        ctx.strokeRect(pt.x - badgeW * 0.5, badgeY - badgeH * 0.5, badgeW, badgeH);
+
+        ctx.fillStyle = "#ffd166";
+        ctx.font = "bold 9px 'Segoe UI', sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("NEXT", pt.x, badgeY + 0.5);
+      } else {
+        // Upcoming point: smaller dashed circle
+        ctx.save();
+        ctx.fillStyle = "#0e2236";
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, 12, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.setLineDash([4, 3]);
+        ctx.strokeStyle = "#679eb0";
+        ctx.lineWidth = 1.8;
+        ctx.stroke();
+        ctx.restore();
+
+        ctx.fillStyle = "#9bc6d4";
+        ctx.font = "bold 12px 'Segoe UI', sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(String(i + 1), pt.x, pt.y + 0.5);
       }
-
-      ctx.fillStyle = isDone ? "#1c6b63" : isNext ? "#5c4110" : "#10283d";
-      ctx.beginPath();
-      ctx.arc(pt.x, pt.y, 14, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.strokeStyle = isDone ? "#5eead4" : isNext ? "#ffd166" : "#679eb0";
-      ctx.lineWidth = isNext ? 3 : 2;
-      ctx.stroke();
-
-      ctx.fillStyle = isDone ? "#b7fff2" : isNext ? "#fff3c4" : "#b6ebf5";
-      ctx.font = "bold 13px 'Segoe UI', sans-serif";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText(String(i + 1), pt.x, pt.y + 0.5);
     }
 
     // Pantograph wall arm, pivot, and large wall tip
