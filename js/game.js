@@ -530,6 +530,7 @@
     pointer: {
       down: false,
       activeId: null,
+      pointerType: null,
       x: BLUEPRINT_PIVOT.x,
       y: BLUEPRINT_PIVOT.y,
       clickTarget: null,
@@ -633,10 +634,15 @@
     state.pointer.downStart = null;
     state.pointer.dragDistance = 0;
     state.pointer.clickTarget = null;
-    if (state.pointer.activeId !== null && canvas.hasPointerCapture(state.pointer.activeId)) {
-      canvas.releasePointerCapture(state.pointer.activeId);
+    try {
+      if (state.pointer.activeId !== null && canvas.hasPointerCapture(state.pointer.activeId)) {
+        canvas.releasePointerCapture(state.pointer.activeId);
+      }
+    } catch (_) {
+      // Ignore release errors when capture is already lost
     }
     state.pointer.activeId = null;
+    state.pointer.pointerType = null;
   }
 
   function pauseGame() {
@@ -2514,12 +2520,13 @@
     };
   }
 
-  function isInsideBlueprintPanel(pt) {
+  function isInsideBlueprintPanel(pt, edgePad) {
+    const pad = edgePad || 0;
     return (
-      pt.x >= BLUEPRINT_PANEL.x &&
-      pt.x <= BLUEPRINT_PANEL.x + BLUEPRINT_PANEL.w &&
-      pt.y >= BLUEPRINT_PANEL.y + 34 &&
-      pt.y <= BLUEPRINT_PANEL.y + BLUEPRINT_PANEL.h
+      pt.x >= BLUEPRINT_PANEL.x - pad &&
+      pt.x <= Math.min(WALL_PANEL.x - 4, BLUEPRINT_PANEL.x + BLUEPRINT_PANEL.w + pad) &&
+      pt.y >= BLUEPRINT_PANEL.y + 34 - pad &&
+      pt.y <= BLUEPRINT_PANEL.y + BLUEPRINT_PANEL.h + pad
     );
   }
 
@@ -2534,8 +2541,10 @@
 
   canvas.addEventListener("pointerdown", function (e) {
     if (state.screen !== "playing") return;
+    if (state.pointer.down && state.pointer.activeId !== e.pointerId) return;
     const pt = canvasPointFromEvent(e);
-    if (!isInsideBlueprintPanel(pt)) {
+    const touchPad = e.pointerType === "touch" ? 12 : 0;
+    if (!isInsideBlueprintPanel(pt, touchPad)) {
       if (isInsideWallPanel(pt)) {
         showFeedback("Steer from the left Blueprint panel", "warn");
       }
@@ -2545,16 +2554,21 @@
     const clamped = clampStylusToBounds(pt);
     state.pointer.down = true;
     state.pointer.activeId = e.pointerId;
+    state.pointer.pointerType = e.pointerType || "mouse";
     state.pointer.x = clamped.x;
     state.pointer.y = clamped.y;
     state.pointer.downStart = { x: clamped.x, y: clamped.y };
     state.pointer.dragDistance = 0;
     state.pointer.clickTarget = null;
-    canvas.setPointerCapture(e.pointerId);
+    try {
+      canvas.setPointerCapture(e.pointerId);
+    } catch (_) {
+      // Synthetic or detached events may not support capture
+    }
   });
 
   canvas.addEventListener("pointermove", function (e) {
-    if (!state.pointer.down) return;
+    if (!state.pointer.down || e.pointerId !== state.pointer.activeId) return;
     const pt = clampStylusToBounds(canvasPointFromEvent(e));
     if (state.pointer.downStart) {
       state.pointer.dragDistance = Math.hypot(
@@ -2567,19 +2581,46 @@
   });
 
   function finishPointer(e) {
-    if (!state.pointer.down) return;
+    if (!state.pointer.down || e.pointerId !== state.pointer.activeId) return;
     state.pointer.down = false;
-    if (state.pointer.dragDistance < 6) {
+    const tapMax = state.pointer.pointerType === "touch" ? 16 : 6;
+    if (e.type === "pointerup" && state.pointer.dragDistance < tapMax) {
       state.pointer.clickTarget = { x: state.pointer.x, y: state.pointer.y };
     }
-    if (canvas.hasPointerCapture(e.pointerId)) {
-      canvas.releasePointerCapture(e.pointerId);
+    try {
+      if (canvas.hasPointerCapture(e.pointerId)) {
+        canvas.releasePointerCapture(e.pointerId);
+      }
+    } catch (_) {
+      // Ignore capture errors when pointer is already released
     }
     state.pointer.activeId = null;
+    state.pointer.pointerType = null;
   }
 
   canvas.addEventListener("pointerup", finishPointer);
   canvas.addEventListener("pointercancel", finishPointer);
+  canvas.addEventListener("lostpointercapture", finishPointer);
+
+  // Prevent browser touch scrolling and synthetic post-drag ghost clicks on overlays
+  canvas.addEventListener(
+    "touchstart",
+    function (e) {
+      if (state.screen === "playing" && e.cancelable) {
+        e.preventDefault();
+      }
+    },
+    { passive: false }
+  );
+  canvas.addEventListener(
+    "touchmove",
+    function (e) {
+      if (state.screen === "playing" && e.cancelable) {
+        e.preventDefault();
+      }
+    },
+    { passive: false }
+  );
 
   function getModalFocusables(screen) {
     if (screen === "menu") {
