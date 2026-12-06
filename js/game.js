@@ -210,6 +210,19 @@
     }
   }
 
+  function getLevels() {
+    return Array.isArray(window.NAUTILUS_LEVELS) ? window.NAUTILUS_LEVELS : [];
+  }
+
+  function getFinalLevelIndex() {
+    return Math.max(0, getLevels().length - 1);
+  }
+
+  function isFinalLevel(index) {
+    const levels = getLevels();
+    return levels.length > 0 && index === levels.length - 1;
+  }
+
   function loadSavedProgress() {
     const cleared = new Set();
     try {
@@ -218,7 +231,7 @@
       const parsed = JSON.parse(raw);
       if (!Array.isArray(parsed)) return cleared;
       const validIds = new Set(
-        window.NAUTILUS_LEVELS.map(function (lvl) {
+        getLevels().map(function (lvl) {
           return lvl.id;
         })
       );
@@ -311,7 +324,7 @@
   }
 
   function getCurrentLevel() {
-    return window.NAUTILUS_LEVELS[state.levelIndex];
+    return getLevels()[state.levelIndex];
   }
 
   function showFeedback(text, tone) {
@@ -411,7 +424,8 @@
   }
 
   function loadLevel(index) {
-    if (index < 0 || index >= window.NAUTILUS_LEVELS.length) return;
+    const levels = getLevels();
+    if (index < 0 || index >= levels.length) return;
     state.levelIndex = index;
     const level = getCurrentLevel();
 
@@ -672,16 +686,18 @@
         if (state.completedCount >= level.points.length) {
           state.completedLevels.add(level.id);
           saveProgress();
-          if (state.levelIndex === window.NAUTILUS_LEVELS.length - 1) {
+          const levels = getLevels();
+          if (isFinalLevel(state.levelIndex)) {
             cueToPlay = "campaign";
             renderCampaignCompleteDetails();
             setScreen("campaign");
           } else {
             cueToPlay = "clear";
-            const nextLevel = window.NAUTILUS_LEVELS[state.levelIndex + 1];
+            const nextLevel = levels[state.levelIndex + 1];
             completeChamberEl.textContent = level.id + ". " + level.name;
             completeSummaryEl.textContent =
-              state.completedCount + " of " + level.points.length + " points traced.";
+              state.completedCount + " of " + level.points.length + " points traced · Chamber " +
+              (state.levelIndex + 1) + " of " + levels.length;
             completeNextEl.textContent =
               "Next Chamber: " + nextLevel.id + ". " + nextLevel.name;
             setScreen("complete");
@@ -2100,15 +2116,21 @@
 
   // --- Menu & HUD Button Wiring ---
   function renderCampaignCompleteDetails() {
+    const levels = getLevels();
+    let clearedCount = 0;
+    levels.forEach(function (lvl) {
+      if (state.completedLevels.has(lvl.id)) clearedCount += 1;
+    });
     if (campaignSummaryEl) {
-      campaignSummaryEl.textContent = window.NAUTILUS_LEVELS.length + " chambers cleared";
+      campaignSummaryEl.textContent = clearedCount + " of " + levels.length + " chambers cleared";
     }
     if (campaignChambersEl) {
       campaignChambersEl.innerHTML = "";
-      window.NAUTILUS_LEVELS.forEach(function (lvl) {
+      levels.forEach(function (lvl) {
+        const isCleared = state.completedLevels.has(lvl.id);
         const li = document.createElement("li");
-        li.className = "campaign-chamber-item";
-        li.textContent = lvl.id + ". " + lvl.name;
+        li.className = "campaign-chamber-item" + (isCleared ? " is-cleared" : "");
+        li.textContent = (isCleared ? "✓ " : "") + lvl.id + ". " + lvl.name;
         campaignChambersEl.appendChild(li);
       });
     }
@@ -2276,9 +2298,10 @@
 
   function buildLevelSelectList() {
     levelListEl.innerHTML = "";
+    const levels = getLevels();
     let clearedCount = 0;
 
-    window.NAUTILUS_LEVELS.forEach(function (lvl, idx) {
+    levels.forEach(function (lvl, idx) {
       const playable = isLevelPlayable(lvl);
       const completed = state.completedLevels.has(lvl.id);
       if (completed) clearedCount += 1;
@@ -2326,7 +2349,7 @@
 
     if (levelsProgressSummaryEl) {
       levelsProgressSummaryEl.textContent =
-        clearedCount + " of " + window.NAUTILUS_LEVELS.length + " chambers cleared";
+        clearedCount + " of " + levels.length + " chambers cleared";
     }
   }
 
@@ -2402,7 +2425,7 @@
 
   btnNextLevel.addEventListener("click", function () {
     if (state.screen !== "complete") return;
-    const nextIdx = Math.min(window.NAUTILUS_LEVELS.length - 1, state.levelIndex + 1);
+    const nextIdx = Math.min(getFinalLevelIndex(), state.levelIndex + 1);
     loadLevel(nextIdx);
   });
   btnCompleteRetry.addEventListener("click", function () {

@@ -626,6 +626,18 @@ button:focus-visible {
   text-align: left;
 }
 
+.campaign-chamber-item.is-cleared {
+  border-color: #3f9c92;
+  background: #0e2738;
+  color: #b7fff2;
+}
+
+.campaign-chamber-item:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+  width: calc(50% - 4px);
+  justify-self: center;
+}
+
 .campaign-actions {
   display: flex;
   flex-direction: column;
@@ -947,10 +959,14 @@ button:focus-visible {
 
 @media (max-width: 680px) {
   .levels-overlay {
-    padding: 8px;
+    position: fixed;
+    inset: 0;
+    padding: 12px;
   }
 
   .levels-overlay .levels-card {
+    width: min(460px, 100%);
+    max-height: calc(100vh - 24px);
     padding: 12px 14px;
   }
 
@@ -961,11 +977,12 @@ button:focus-visible {
 
 @media (max-width: 480px) {
   .levels-overlay {
-    padding: 6px;
+    padding: 10px;
   }
 
   .levels-overlay .levels-card {
     padding: 10px 12px;
+    max-height: calc(100vh - 20px);
   }
 
   .levels-overlay .levels-header {
