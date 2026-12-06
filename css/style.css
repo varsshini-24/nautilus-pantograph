@@ -1001,25 +1001,77 @@ button:focus-visible {
   }
 }
 
-/* Controls List */
+/* Controls Overlay & List */
+.controls-overlay {
+  background-color: rgba(6, 15, 26, 0.9);
+  background-image:
+    linear-gradient(rgba(155, 226, 240, 0.06) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(155, 226, 240, 0.06) 1px, transparent 1px);
+  background-size: 28px 28px;
+}
+
+.controls-overlay .controls-card {
+  width: min(620px, 100%);
+  padding: 20px 24px;
+  background-color: #0b1b2c;
+  border-color: #2c6577;
+  box-shadow: inset 0 0 0 1px rgba(78, 197, 212, 0.16), 0 12px 30px rgba(0, 0, 0, 0.6);
+}
+
 .controls-list {
   margin: 0 0 12px;
   padding-left: 18px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 7px;
   color: var(--text-main);
-  font-size: 0.92rem;
+  font-size: 0.91rem;
   line-height: 1.4;
 }
 
-.controls-note {
-  margin: 0;
-  padding: 9px 12px;
+.controls-systems {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
   background: var(--bg-panel-elevated);
   border-left: 3px solid var(--teal-accent);
+  border-radius: 0 4px 4px 0;
   font-size: 0.87rem;
+  line-height: 1.4;
   color: var(--blueprint-pale);
+}
+
+.controls-systems p {
+  margin: 0;
+}
+
+.controls-card code {
+  white-space: nowrap;
+}
+
+@media (max-width: 680px) {
+  .controls-overlay {
+    position: fixed;
+    inset: 0;
+    padding: 16px;
+  }
+
+  .controls-overlay .controls-card {
+    width: min(440px, 100%);
+    max-height: calc(100vh - 32px);
+    padding: 18px 18px;
+  }
+
+  .controls-list {
+    font-size: 0.94rem;
+    gap: 8px;
+  }
+
+  .controls-systems {
+    font-size: 0.9rem;
+    gap: 8px;
+  }
 }
 
 code {

@@ -111,18 +111,21 @@
         </section>
 
         <!-- Controls Overlay -->
-        <section id="overlay-controls" class="overlay-panel hidden" aria-labelledby="controls-title">
+        <section id="overlay-controls" class="overlay-panel controls-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="controls-title">
           <div class="panel-card controls-card">
+            <p class="station-tag">SYSTEMS BRIEFING</p>
             <h2 id="controls-title">Controls &amp; Systems</h2>
             <ul class="controls-list">
-              <li><strong>Move Stylus:</strong> <code>WASD</code> / <code>Arrow Keys</code>, or click &amp; drag inside the left blueprint panel.</li>
-              <li><strong>Adjust Scale:</strong> <code>Q</code> / <code>E</code> or the <code>-</code> / <code>+</code> buttons (<code>2×</code>, <code>3×</code>, <code>4×</code>).</li>
-              <li><strong>Switch Friction:</strong> <code>Space</code> or the Friction button. <em>High</em> stops fast for tight turns; <em>Zero</em> coasts across open spans.</li>
-              <li><strong>Retry Level:</strong> <code>R</code> or the Retry button.</li>
+              <li><strong>Steer Stylus:</strong> <code>WASD</code> / <code>Arrow Keys</code>, or click, tap &amp; drag inside the left <strong>Blueprint</strong> pad.</li>
+              <li><strong>Scale (<code>2×</code>–<code>4×</code>):</strong> <code>Q</code> / <code>E</code> or HUD <code>-</code> / <code>+</code>.</li>
+              <li><strong>Friction:</strong> <code>Space</code> or HUD <strong>Friction</strong> button.</li>
+              <li><strong>Pause &amp; Retry:</strong> <code>Esc</code> (Pause), <code>R</code> (Retry).</li>
             </ul>
-            <p class="controls-note">
-              Wall Tip = Wall Pivot + (Stylus − Blueprint Pivot) × Scale. Larger scales reach farther; smaller scales give finer control.
-            </p>
+            <div class="controls-systems">
+              <p><strong>Blueprint → Wall:</strong> Steering on the left moves the Wall Tip on the right by <code>Offset × Scale</code>.</p>
+              <p><strong>Scale:</strong> <code>3×</code>/<code>4×</code> reach farther; <code>2×</code> slows movement for tight turns.</p>
+              <p><strong>Brake vs. Coast:</strong> <em>Brake</em> stops fast in tight corners; <em>Coast</em> glides across wide spans.</p>
+            </div>
             <div class="overlay-actions">
               <button id="btn-controls-back" class="secondary-btn" type="button">Back to Menu</button>
             </div>
