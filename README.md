@@ -18,17 +18,18 @@ No build step or external dependencies are required:
 - **Steer Stylus:** `WASD` or `Arrow Keys`, or click, tap, and drag inside the left **Blueprint (Steer)** pad.
 - **Adjust Scale (`2×`, `3×`, `4×`):** `Q` / `E` or the `-` / `+` HUD buttons.
 - **Switch Friction (Brake / Coast):** `Space` or the **Friction** HUD button.
-- **Pause & Retry:** `Esc` or **Pause**; `R` or **Retry** / **Replay Chamber**.
+- **Pause & Retry:** `Esc` or **Pause**; `R` or **Retry** / **Replay Chamber**. Switching away or hiding the browser tab during an active attempt automatically pauses the simulation, freezes the timer and sweeps, clears held input, and opens the Pause screen on return.
 - **Sound Cues:** Toggle **Sound: On / Off** from the Main Menu or top HUD.
-- **Menu & Navigation:** `Tab` / `Shift+Tab` and `Enter` / `Space` navigate buttons and overlays; **Continue Campaign** appears on the Main Menu whenever at least one chamber is cleared and uncleared chambers remain.
+- **Menu & Navigation:** `Tab` / `Shift+Tab` and `Enter` / `Space` navigate buttons and overlays; **Continue Campaign** appears on the Main Menu whenever at least one chamber is cleared and uncleared chambers remain; **Records** opens the seven-chamber status and personal best log.
 
-## Saves & Personal Best Times
+## Saves, Records & Progress Backup
 
 Progress and preferences are stored separately in browser `localStorage` (the game remains playable if storage is unavailable):
 
-- **Cleared Chambers (`nautilus-pantograph-cleared-v1`):** Saves the IDs of cleared chambers and drives **Level Select**, **Continue Campaign**, and **Campaign Complete** summaries.
-- **Personal Best Times (`nautilus-pantograph-best-times-v1`):** Records the fastest active-play time per chamber (excluding paused time), shown on **Level Select** and flagged with **New Best** when improved.
+- **Cleared Chambers (`nautilus-pantograph-cleared-v1`):** Saves the IDs of cleared chambers and drives **Level Select**, **Continue Campaign**, **Records**, and **Campaign Complete** summaries.
+- **Personal Best Times (`nautilus-pantograph-best-times-v1`):** Records the fastest active-play time per chamber (excluding paused time), shown on **Level Select** and **Records**, and flagged with **New Best** when improved. When all seven chambers have recorded best times, **Records** also displays **Total of Best Times**.
 - **Sound Preference (`nautilus-pantograph-sound-v1`):** Saves whether optional synthesized Web Audio cues are enabled (`on` / `off`).
+- **Export & Import Backup:** From **Records**, **Export Progress** downloads a versioned JSON backup (`format: "nautilus-pantograph-progress"`, `version: 1`) of cleared chambers and personal bests. **Import Progress** validates the entire file before applying it, merges cleared chambers, keeps the faster valid time per chamber, and leaves sound preferences untouched.
 
 ## How the Pantograph & Friction Work
 
