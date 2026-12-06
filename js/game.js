@@ -87,6 +87,15 @@
     };
   });
 
+  const reducedMotionQuery =
+    typeof window.matchMedia === "function"
+      ? window.matchMedia("(prefers-reduced-motion: reduce)")
+      : null;
+
+  function prefersReducedMotion() {
+    return !!(reducedMotionQuery && reducedMotionQuery.matches);
+  }
+
   let lastTimestamp = performance.now();
 
   function loadSavedProgress() {
@@ -727,12 +736,14 @@
 
     state.time += dt;
 
-    // Update ambient trench bubbles
-    for (let i = 0; i < bubbles.length; i++) {
-      const b = bubbles[i];
-      b.y -= b.speed * dt;
-      if (b.y < WALL_PANEL.y + 18) {
-        b.y = WALL_PANEL.y + WALL_PANEL.h - 14;
+    // Update ambient trench bubbles (freeze motion when reduced-motion is preferred)
+    if (!prefersReducedMotion()) {
+      for (let i = 0; i < bubbles.length; i++) {
+        const b = bubbles[i];
+        b.y -= b.speed * dt;
+        if (b.y < WALL_PANEL.y + 18) {
+          b.y = WALL_PANEL.y + WALL_PANEL.h - 14;
+        }
       }
     }
 
@@ -1090,20 +1101,40 @@
   }
 
   function drawLevelProps(level) {
-    // Vent grilles (recessed teal/navy intake grates)
+    const snap = state.hazardSnapshot;
+    const reducedMotion = prefersReducedMotion();
+
+    // Vent grilles (recessed intake grates; pulse/tint with matching upper/lower hazard lane)
     if (level.ventGrilles) {
       for (let i = 0; i < level.ventGrilles.length; i++) {
         const g = level.ventGrilles[i];
         const gx = WALL_PIVOT.x + g.x;
         const gy = WALL_PIVOT.y + g.y;
+        const matchesActiveLane =
+          snap &&
+          ((g.y < 0 && snap.lane.direction > 0) || (g.y > 0 && snap.lane.direction < 0));
+        const isVentTelegraph = matchesActiveLane && snap.phase === "telegraph";
+        const isVentActive = matchesActiveLane && snap.phase === "active";
 
-        ctx.fillStyle = "#0a1c2c";
+        ctx.fillStyle = isVentActive
+          ? "#381417"
+          : isVentTelegraph
+            ? "#2d200d"
+            : "#0a1c2c";
         ctx.fillRect(gx, gy, g.w, g.h);
-        ctx.strokeStyle = "#2b6475";
-        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = isVentActive
+          ? "#ff7b6b"
+          : isVentTelegraph
+            ? "#f2a93b"
+            : "#2b6475";
+        ctx.lineWidth = isVentActive || isVentTelegraph ? 2 : 1.5;
         ctx.strokeRect(gx, gy, g.w, g.h);
 
-        ctx.strokeStyle = "rgba(78, 197, 212, 0.35)";
+        ctx.strokeStyle = isVentActive
+          ? "rgba(255, 138, 101, 0.78)"
+          : isVentTelegraph
+            ? "rgba(242, 169, 59, 0.68)"
+            : "rgba(78, 197, 212, 0.35)";
         ctx.lineWidth = 2;
         for (let sy = gy + 8; sy < gy + g.h - 4; sy += 7) {
           ctx.beginPath();
@@ -1113,7 +1144,11 @@
         }
 
         if (g.label) {
-          ctx.fillStyle = "rgba(155, 226, 240, 0.55)";
+          ctx.fillStyle = isVentActive
+            ? "#ffb4ab"
+            : isVentTelegraph
+              ? "#ffd685"
+              : "rgba(155, 226, 240, 0.55)";
           ctx.font = "bold 9px 'Segoe UI', sans-serif";
           ctx.textAlign = "left";
           ctx.textBaseline = "bottom";
@@ -1146,48 +1181,100 @@
       }
     }
 
-    // Amber-lit hatch beside the final point
+    // Hatch beside the final point: reflects locked -> ready (final point) -> open (chamber cleared)
     if (level.hatch) {
       const h = level.hatch;
       const hx = WALL_PIVOT.x + h.x;
       const hy = WALL_PIVOT.y + h.y;
+      const isOpen = state.completedCount >= level.points.length;
+      const isReady = !isOpen && state.completedCount === level.points.length - 1;
 
-      // Soft amber glow
-      ctx.fillStyle = "rgba(242, 169, 59, 0.14)";
-      ctx.fillRect(hx - 6, hy - 6, h.w + 12, h.h + 12);
+      if (isOpen) {
+        // Unlocked & open hatch passage
+        ctx.fillStyle = "rgba(94, 234, 212, 0.22)";
+        ctx.fillRect(hx - 8, hy - 8, h.w + 16, h.h + 16);
 
-      // Hatch door frame
-      ctx.fillStyle = "#162d40";
-      ctx.fillRect(hx, hy, h.w, h.h);
-      ctx.strokeStyle = "#f2a93b";
-      ctx.lineWidth = 2;
-      ctx.strokeRect(hx, hy, h.w, h.h);
+        // Open doorway void
+        ctx.fillStyle = "#06262a";
+        ctx.fillRect(hx, hy, h.w, h.h);
 
-      // Door seam and locking wheel
-      ctx.strokeStyle = "#4ec5d4";
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.moveTo(hx + 4, hy + h.h * 0.5);
-      ctx.lineTo(hx + h.w - 4, hy + h.h * 0.5);
-      ctx.stroke();
+        // Retracted upper and lower door leaves
+        const leafH = 11;
+        ctx.fillStyle = "#164d4b";
+        ctx.fillRect(hx + 2, hy + 2, h.w - 4, leafH);
+        ctx.fillRect(hx + 2, hy + h.h - leafH - 2, h.w - 4, leafH);
 
-      ctx.beginPath();
-      ctx.arc(hx + h.w * 0.5, hy + h.h * 0.5, 6, 0, Math.PI * 2);
-      ctx.stroke();
+        // Inner open aperture highlight
+        ctx.strokeStyle = "#5eead4";
+        ctx.lineWidth = 2.4;
+        ctx.strokeRect(hx, hy, h.w, h.h);
 
-      // Amber indicator lamp at top of hatch
-      const lampPulse = 0.65 + Math.sin(state.time * 4) * 0.25;
-      ctx.fillStyle = "rgba(242, 169, 59, " + lampPulse.toFixed(2) + ")";
-      ctx.beginPath();
-      ctx.arc(hx + h.w * 0.5, hy + 11, 4.5, 0, Math.PI * 2);
-      ctx.fill();
+        ctx.strokeStyle = "rgba(183, 255, 242, 0.7)";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(hx + 8, hy + h.h * 0.5);
+        ctx.lineTo(hx + h.w - 8, hy + h.h * 0.5);
+        ctx.moveTo(hx + h.w - 13, hy + h.h * 0.5 - 5);
+        ctx.lineTo(hx + h.w - 7, hy + h.h * 0.5);
+        ctx.lineTo(hx + h.w - 13, hy + h.h * 0.5 + 5);
+        ctx.stroke();
 
-      if (h.label) {
-        ctx.fillStyle = "#ffd685";
+        // Solid open lamp
+        ctx.fillStyle = "#5eead4";
+        ctx.beginPath();
+        ctx.arc(hx + h.w * 0.5, hy + 7.5, 4, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = "#b7fff2";
         ctx.font = "bold 9px 'Segoe UI', sans-serif";
-        ctx.textAlign = "center";
+        ctx.textAlign = "right";
         ctx.textBaseline = "bottom";
-        ctx.fillText(h.label, hx + h.w * 0.5, hy - 3);
+        ctx.fillText("HATCH OPEN", Math.min(hx + h.w, WALL_PANEL.x + WALL_PANEL.w - 6), hy - 3);
+      } else {
+        // Locked hatch (brightens when on the final trace point)
+        const glowAlpha = isReady
+          ? (reducedMotion ? 0.24 : 0.18 + Math.sin(state.time * 4.5) * 0.08)
+          : 0.12;
+        ctx.fillStyle = "rgba(242, 169, 59, " + glowAlpha.toFixed(2) + ")";
+        ctx.fillRect(hx - 6, hy - 6, h.w + 12, h.h + 12);
+
+        // Hatch door frame
+        ctx.fillStyle = isReady ? "#213647" : "#162d40";
+        ctx.fillRect(hx, hy, h.w, h.h);
+        ctx.strokeStyle = isReady ? "#ffd166" : "#f2a93b";
+        ctx.lineWidth = isReady ? 2.5 : 2;
+        ctx.strokeRect(hx, hy, h.w, h.h);
+
+        // Closed door seam and locking wheel
+        ctx.strokeStyle = isReady ? "#93f5e4" : "#4ec5d4";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(hx + 4, hy + h.h * 0.5);
+        ctx.lineTo(hx + h.w - 4, hy + h.h * 0.5);
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(hx + h.w * 0.5, hy + h.h * 0.5, 6, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Amber indicator lamp at top of hatch
+        const lampPulse = reducedMotion ? 0.85 : 0.65 + Math.sin(state.time * 4) * 0.25;
+        ctx.fillStyle = "rgba(242, 169, 59, " + lampPulse.toFixed(2) + ")";
+        ctx.beginPath();
+        ctx.arc(hx + h.w * 0.5, hy + 11, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (h.label) {
+          ctx.fillStyle = isReady ? "#fff3c4" : "#ffd685";
+          ctx.font = "bold 9px 'Segoe UI', sans-serif";
+          ctx.textAlign = "right";
+          ctx.textBaseline = "bottom";
+          ctx.fillText(
+            isReady ? "HATCH READY" : "HATCH LOCKED",
+            Math.min(hx + h.w, WALL_PANEL.x + WALL_PANEL.w - 6),
+            hy - 3
+          );
+        }
       }
     }
   }
@@ -1196,12 +1283,14 @@
     const snap = state.hazardSnapshot;
     if (!level.hazard || !snap) return;
 
+    const reducedMotion = prefersReducedMotion();
     const wallInnerX = WALL_PANEL.x + 8;
     const wallInnerW = WALL_PANEL.w - 16;
 
     if (snap.phase === "telegraph") {
       const topY = WALL_PIVOT.y + snap.lane.minY;
       const height = snap.lane.maxY - snap.lane.minY;
+      const entryY = snap.lane.direction > 0 ? topY : topY + height;
 
       ctx.save();
       ctx.beginPath();
@@ -1209,13 +1298,13 @@
       ctx.clip();
 
       // Tinted safe preview background
-      ctx.fillStyle = "rgba(242, 169, 59, 0.10)";
+      ctx.fillStyle = "rgba(242, 169, 59, 0.11)";
       ctx.fillRect(wallInnerX, topY, wallInnerW, height);
 
-      // Diagonal amber warning stripes
-      ctx.strokeStyle = "rgba(242, 169, 59, 0.32)";
+      // Diagonal amber warning stripes (static when reduced motion is preferred)
+      ctx.strokeStyle = "rgba(242, 169, 59, 0.30)";
       ctx.lineWidth = 10;
-      const shift = (state.time * 40) % 36;
+      const shift = reducedMotion ? 0 : (state.time * 40) % 36;
       for (let x = wallInnerX - height; x < wallInnerX + wallInnerW + height; x += 36) {
         ctx.beginPath();
         ctx.moveTo(x + shift, topY + height);
@@ -1223,6 +1312,10 @@
         ctx.stroke();
       }
       ctx.restore();
+
+      // Highlight the entry edge where the sweep will enter
+      ctx.fillStyle = "rgba(242, 169, 59, 0.72)";
+      ctx.fillRect(wallInnerX, snap.lane.direction > 0 ? entryY : entryY - 4, wallInnerW, 4);
 
       // Dashed preview frame
       ctx.save();
@@ -1232,65 +1325,101 @@
       ctx.strokeRect(wallInnerX, topY, wallInnerW, height);
       ctx.restore();
 
-      // Clear telegraph label
+      // Clear telegraph label with countdown fill bar
       const arrow = snap.lane.direction > 0 ? "▼" : "▲";
-      ctx.fillStyle = "rgba(28, 20, 8, 0.85)";
-      ctx.fillRect(WALL_PIVOT.x - 165, topY + 8, 330, 24);
+      const boxW = 340;
+      const boxH = 26;
+      const boxX = WALL_PIVOT.x - boxW * 0.5;
+      const boxY = topY + 8;
+      ctx.fillStyle = "rgba(28, 20, 8, 0.9)";
+      ctx.fillRect(boxX, boxY, boxW, boxH);
+      ctx.fillStyle = "rgba(242, 169, 59, 0.25)";
+      ctx.fillRect(boxX, boxY, boxW * Math.max(0, Math.min(1, snap.progress)), boxH);
       ctx.strokeStyle = "#f2a93b";
-      ctx.lineWidth = 1;
-      ctx.strokeRect(WALL_PIVOT.x - 165, topY + 8, 330, 24);
+      ctx.lineWidth = 1.2;
+      ctx.strokeRect(boxX, boxY, boxW, boxH);
 
       ctx.fillStyle = "#ffd685";
       ctx.font = "bold 12px 'Segoe UI', sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillText(
-        arrow + " WARNING: " + snap.lane.name + " IN " + snap.remaining.toFixed(1) + "s " + arrow,
+        arrow + " SWEEP WARNING: " + snap.lane.name + " IN " + snap.remaining.toFixed(1) + "s " + arrow,
         WALL_PIVOT.x,
-        topY + 20
+        boxY + boxH * 0.5
       );
     } else if (snap.phase === "active") {
+      const laneTop = WALL_PIVOT.y + snap.lane.minY;
+      const laneH = snap.lane.maxY - snap.lane.minY;
       const bandTop = WALL_PIVOT.y + snap.bandTop;
       const bandH = level.hazard.bandHeight;
+      const leadingY = snap.lane.direction > 0 ? bandTop + bandH : bandTop;
+      const trailingY = snap.lane.direction > 0 ? bandTop : bandTop + bandH;
 
-      // Faint lane bounds so player sees where the active sweep ends
+      // Lane boundary frame + subtle swept wake so active sweep travel is clear
       ctx.save();
+      ctx.fillStyle = "rgba(232, 88, 72, 0.08)";
+      if (snap.lane.direction > 0) {
+        ctx.fillRect(wallInnerX, laneTop, wallInnerW, Math.max(0, bandTop - laneTop));
+      } else {
+        ctx.fillRect(wallInnerX, bandTop + bandH, wallInnerW, Math.max(0, laneTop + laneH - (bandTop + bandH)));
+      }
       ctx.setLineDash([4, 6]);
-      ctx.strokeStyle = "rgba(232, 88, 72, 0.35)";
+      ctx.strokeStyle = "rgba(232, 88, 72, 0.52)";
       ctx.lineWidth = 1.5;
-      ctx.strokeRect(
-        wallInnerX,
-        WALL_PIVOT.y + snap.lane.minY,
-        wallInnerW,
-        snap.lane.maxY - snap.lane.minY
-      );
+      ctx.strokeRect(wallInnerX, laneTop, wallInnerW, laneH);
       ctx.restore();
 
-      // Active crushing depth gradient
+      // Active crushing depth gradient (kept semi-transparent so trace points remain crisp)
       const grad = ctx.createLinearGradient(0, bandTop, 0, bandTop + bandH);
-      grad.addColorStop(0, "rgba(232, 88, 72, 0.35)");
-      grad.addColorStop(0.2, "rgba(232, 88, 72, 0.82)");
-      grad.addColorStop(0.5, "rgba(255, 138, 76, 0.90)");
-      grad.addColorStop(0.8, "rgba(232, 88, 72, 0.82)");
-      grad.addColorStop(1, "rgba(232, 88, 72, 0.35)");
+      grad.addColorStop(0, "rgba(232, 88, 72, 0.30)");
+      grad.addColorStop(0.25, "rgba(232, 88, 72, 0.72)");
+      grad.addColorStop(0.5, "rgba(255, 138, 76, 0.78)");
+      grad.addColorStop(0.75, "rgba(232, 88, 72, 0.72)");
+      grad.addColorStop(1, "rgba(232, 88, 72, 0.30)");
 
       ctx.fillStyle = grad;
       ctx.fillRect(wallInnerX, bandTop, wallInnerW, bandH);
 
-      ctx.strokeStyle = "#ff9d8f";
-      ctx.lineWidth = 2;
+      // Trailing edge + bright leading sweep edge
+      ctx.strokeStyle = "rgba(255, 157, 143, 0.65)";
+      ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.moveTo(wallInnerX, bandTop);
-      ctx.lineTo(wallInnerX + wallInnerW, bandTop);
-      ctx.moveTo(wallInnerX, bandTop + bandH);
-      ctx.lineTo(wallInnerX + wallInnerW, bandTop + bandH);
+      ctx.moveTo(wallInnerX, trailingY);
+      ctx.lineTo(wallInnerX + wallInnerW, trailingY);
       ctx.stroke();
 
-      ctx.fillStyle = "#ffffff";
-      ctx.font = "bold 13px 'Segoe UI', sans-serif";
+      ctx.strokeStyle = "#ffe0d6";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(wallInnerX, leadingY);
+      ctx.lineTo(wallInnerX + wallInnerW, leadingY);
+      ctx.stroke();
+
+      // Directional chevrons along the sweep band
+      const dirArrow = snap.lane.direction > 0 ? "▼" : "▲";
+      ctx.fillStyle = "rgba(255, 240, 235, 0.85)";
+      ctx.font = "bold 11px 'Segoe UI', sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText("CRUSHING DEPTH — ACTIVE", WALL_PIVOT.x, bandTop + bandH * 0.5);
+      const chevronY = bandTop + bandH * 0.5;
+      ctx.fillText(dirArrow, wallInnerX + 26, chevronY);
+      ctx.fillText(dirArrow, wallInnerX + wallInnerW - 26, chevronY);
+
+      // Compact active badge tucked to the left side of the band so center points stay unobstructed
+      const badgeW = 200;
+      const badgeH = 22;
+      const badgeX = wallInnerX + 44;
+      const badgeY = chevronY - badgeH * 0.5;
+      ctx.fillStyle = "rgba(56, 12, 12, 0.88)";
+      ctx.fillRect(badgeX, badgeY, badgeW, badgeH);
+      ctx.strokeStyle = "#ff9d8f";
+      ctx.lineWidth = 1.2;
+      ctx.strokeRect(badgeX, badgeY, badgeW, badgeH);
+
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "bold 11px 'Segoe UI', sans-serif";
+      ctx.fillText("CRUSHING DEPTH · ACTIVE", badgeX + badgeW * 0.5, chevronY + 0.5);
     }
   }
 
@@ -1328,10 +1457,11 @@
       ctx.fillRect(vx - 16, WALL_PANEL.y + WALL_PANEL.h - 16, 32, 4);
     }
 
-    // Slow rising bubbles
+    // Slow rising bubbles (static when reduced motion is preferred)
+    const reducedMotion = prefersReducedMotion();
     for (let i = 0; i < bubbles.length; i++) {
       const b = bubbles[i];
-      const wobbleX = b.x + Math.sin(state.time * 1.1 + b.phase) * 4;
+      const wobbleX = reducedMotion ? b.x : b.x + Math.sin(state.time * 1.1 + b.phase) * 4;
       ctx.strokeStyle = "rgba(155, 226, 240, 0.28)";
       ctx.lineWidth = 1;
       ctx.beginPath();
@@ -1478,8 +1608,8 @@
         ctx.lineTo(cx + 2.8, cy - 2.1);
         ctx.stroke();
       } else if (isNext) {
-        // Next required point: pulsing outer ring, reticle ticks, double outline, and NEXT badge
-        const pulse = 21 + Math.sin(state.time * 5) * 3.5;
+        // Next required point: pulsing outer ring (static when reduced motion is preferred), reticle ticks, double outline, and NEXT badge
+        const pulse = reducedMotion ? 22 : 21 + Math.sin(state.time * 5) * 3.5;
         ctx.strokeStyle = "rgba(255, 209, 102, 0.52)";
         ctx.lineWidth = 2;
         ctx.beginPath();
