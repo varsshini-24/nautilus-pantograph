@@ -99,6 +99,8 @@
   const btnNextLevel = document.getElementById("btn-next-level");
   const btnCompleteRetry = document.getElementById("btn-complete-retry");
   const btnCompleteMenu = document.getElementById("btn-complete-menu");
+  const failKickerEl = document.getElementById("fail-kicker");
+  const failSummaryEl = document.getElementById("fail-summary");
   const btnFailRetry = document.getElementById("btn-fail-retry");
   const btnFailMenu = document.getElementById("btn-fail-menu");
   const btnCampaignReplay = document.getElementById("btn-campaign-replay");
@@ -513,6 +515,7 @@
     lastTimerText: "",
     hazardTimer: 0,
     hazardSnapshot: null,
+    failureInfo: null, // { kicker, hint }
     feedback: null, // { text, tone, timer }
     bumpCooldown: 0,
     orderHintCooldown: 0,
@@ -577,6 +580,47 @@
       tone: tone || "info", // 'info' | 'success' | 'warn' | 'danger'
       timer: 1.5
     };
+  }
+
+  function resetFailureFeedback() {
+    state.failureInfo = null;
+    if (failKickerEl) failKickerEl.textContent = "CRUSHING DEPTH CONTACT";
+    if (failSummaryEl) {
+      failSummaryEl.textContent =
+        "The active pressure band caught the wall tip. Wait out the striped warning or shift to a safe depth.";
+    }
+  }
+
+  function triggerFailure(reason, details) {
+    if (state.screen !== "playing") return;
+    const level = getCurrentLevel();
+    const nextPointNum = Math.min(level.points.length, state.completedCount + 1);
+    let kicker = "ATTEMPT INTERRUPTED";
+    let hint = "Resetting the wall tip gives you a fresh timing window.";
+
+    if (reason === "pressure-sweep") {
+      const laneName = details && details.laneName ? details.laneName : "PRESSURE SURGE";
+      kicker = laneName + " CONTACT";
+      if (level && level.safeZone) {
+        hint =
+          "Caught by " + laneName + " heading to Point " + nextPointNum +
+          ". Hold in the Safe Bay until the sweep clears.";
+      } else {
+        hint =
+          "Caught by " + laneName + " heading to Point " + nextPointNum +
+          ". Wait clear of the striped zone until the sweep finishes.";
+      }
+    } else if (reason === "obstacle") {
+      kicker = "BULKHEAD COLLISION";
+      hint = "Drop to 2× scale or engage Brake for tighter clearance.";
+    }
+
+    state.failureInfo = { reason: reason, kicker: kicker, hint: hint };
+    if (failKickerEl) failKickerEl.textContent = kicker;
+    if (failSummaryEl) failSummaryEl.textContent = hint;
+    showFeedback(kicker + "!", "danger");
+    setScreen("fail");
+    syncHud();
   }
 
   function clearInputState() {
@@ -673,6 +717,9 @@
         state.feedback = null;
         state.bumpCooldown = 0;
         state.orderHintCooldown = 0;
+        if (nextScreen !== "fail") {
+          resetFailureFeedback();
+        }
       }
     }
 
@@ -742,6 +789,7 @@
 
     state.hazardTimer = 0;
     state.hazardSnapshot = evaluateHazard(def, 0);
+    resetFailureFeedback();
     state.feedback = null;
     state.bumpCooldown = 0;
     state.orderHintCooldown = 0;
@@ -1218,9 +1266,7 @@
     const maxRelY = Math.max(prevTip.y, currTip.y) - WALL_PIVOT.y;
 
     if (maxRelY + WALL_TIP_RADIUS >= snap.bandTop && minRelY - WALL_TIP_RADIUS <= snap.bandBottom) {
-      showFeedback("Crushing depth contact!", "danger");
-      setScreen("fail");
-      syncHud();
+      triggerFailure("pressure-sweep", { laneName: snap.lane ? snap.lane.name : null });
     }
   }
 

@@ -212,9 +212,9 @@
         </section>
 
         <!-- Failure / Try Again Overlay -->
-        <section id="overlay-fail" class="overlay-panel hidden" aria-labelledby="fail-title">
+        <section id="overlay-fail" class="overlay-panel hidden" role="dialog" aria-modal="true" aria-labelledby="fail-title">
           <div class="panel-card status-card fail-card">
-            <p class="status-kicker danger-kicker">CRUSHING DEPTH CONTACT</p>
+            <p id="fail-kicker" class="status-kicker danger-kicker">CRUSHING DEPTH CONTACT</p>
             <h2 id="fail-title">Try Again</h2>
             <p id="fail-summary" class="status-summary">
               The active pressure band caught the wall tip. Wait out the striped warning or shift to a safe depth.
