@@ -240,6 +240,7 @@
   }
 
   function loadLevel(index) {
+    if (index < 0 || index >= window.NAUTILUS_LEVELS.length) return;
     state.levelIndex = index;
     const level = getCurrentLevel();
 
@@ -1447,7 +1448,21 @@
   canvas.addEventListener("pointerup", finishPointer);
   canvas.addEventListener("pointercancel", finishPointer);
 
+  function getModalFocusables(screen) {
+    if (screen === "paused") return [btnPauseResume, btnPauseRestart, btnPauseMenu];
+    if (screen === "complete") return [btnNextLevel, btnCompleteRetry, btnCompleteMenu];
+    if (screen === "fail") return [btnFailRetry, btnFailMenu];
+    if (screen === "campaign") return [btnCampaignMenu, btnCampaignReplay, btnCampaignLevels];
+    return null;
+  }
+
   window.addEventListener("keydown", function (e) {
+    // Prevent held Enter/Space from auto-repeating overlay/menu button clicks
+    if (e.repeat && (e.code === "Enter" || e.code === "Space")) {
+      e.preventDefault();
+      return;
+    }
+
     // Only let Esc toggle pause during gameplay or while pause overlay is open
     if (e.code === "Escape" && !e.repeat) {
       if (state.screen === "playing") {
@@ -1462,15 +1477,15 @@
       }
     }
 
-    // Keep Tab focus trapped inside the pause overlay while paused
-    if (state.screen === "paused" && e.code === "Tab") {
+    // Keep Tab focus trapped inside active modal overlays (paused, complete, fail, campaign)
+    const modalFocusables = getModalFocusables(state.screen);
+    if (modalFocusables && e.code === "Tab") {
       e.preventDefault();
-      const focusables = [btnPauseResume, btnPauseRestart, btnPauseMenu];
-      const idx = focusables.indexOf(document.activeElement);
+      const idx = modalFocusables.indexOf(document.activeElement);
       const nextIdx = e.shiftKey
-        ? (idx <= 0 ? focusables.length - 1 : idx - 1)
-        : (idx === -1 || idx === focusables.length - 1 ? 0 : idx + 1);
-      focusables[nextIdx].focus();
+        ? (idx <= 0 ? modalFocusables.length - 1 : idx - 1)
+        : (idx === -1 || idx === modalFocusables.length - 1 ? 0 : idx + 1);
+      modalFocusables[nextIdx].focus();
       return;
     }
 
@@ -1692,6 +1707,7 @@
       cardBtn.type = "button";
       cardBtn.className = "level-card-btn";
       cardBtn.addEventListener("click", function () {
+        if (state.screen !== "levels") return;
         loadLevel(idx);
       });
 
@@ -1713,18 +1729,23 @@
   }
 
   btnPlay.addEventListener("click", function () {
+    if (state.screen !== "menu") return;
     loadLevel(0);
   });
   btnLevelSelect.addEventListener("click", function () {
+    if (state.screen !== "menu") return;
     setScreen("levels");
   });
   btnControls.addEventListener("click", function () {
+    if (state.screen !== "menu") return;
     setScreen("controls");
   });
   btnLevelsBack.addEventListener("click", function () {
+    if (state.screen !== "levels") return;
     setScreen("menu");
   });
   btnControlsBack.addEventListener("click", function () {
+    if (state.screen !== "controls") return;
     setScreen("menu");
   });
 
@@ -1745,47 +1766,60 @@
     }
   });
   btnRetryHud.addEventListener("click", function () {
+    if (state.screen !== "playing") return;
     loadLevel(state.levelIndex);
   });
   btnMenuHud.addEventListener("click", function () {
+    if (state.screen !== "playing") return;
     setScreen("menu");
   });
 
   btnPauseResume.addEventListener("click", function () {
+    if (state.screen !== "paused") return;
     resumeGame();
   });
   btnPauseRestart.addEventListener("click", function () {
+    if (state.screen !== "paused") return;
     loadLevel(state.levelIndex);
   });
   btnPauseMenu.addEventListener("click", function () {
+    if (state.screen !== "paused") return;
     setScreen("menu");
   });
 
   btnNextLevel.addEventListener("click", function () {
+    if (state.screen !== "complete") return;
     const nextIdx = Math.min(window.NAUTILUS_LEVELS.length - 1, state.levelIndex + 1);
     loadLevel(nextIdx);
   });
   btnCompleteRetry.addEventListener("click", function () {
+    if (state.screen !== "complete") return;
     loadLevel(state.levelIndex);
   });
   btnCompleteMenu.addEventListener("click", function () {
+    if (state.screen !== "complete") return;
     setScreen("menu");
   });
 
   btnFailRetry.addEventListener("click", function () {
+    if (state.screen !== "fail") return;
     loadLevel(state.levelIndex);
   });
   btnFailMenu.addEventListener("click", function () {
+    if (state.screen !== "fail") return;
     setScreen("menu");
   });
 
   btnCampaignReplay.addEventListener("click", function () {
+    if (state.screen !== "campaign") return;
     loadLevel(0);
   });
   btnCampaignLevels.addEventListener("click", function () {
+    if (state.screen !== "campaign") return;
     setScreen("levels");
   });
   btnCampaignMenu.addEventListener("click", function () {
+    if (state.screen !== "campaign") return;
     setScreen("menu");
   });
 
