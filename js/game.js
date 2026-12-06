@@ -169,6 +169,7 @@
     state.keys.clear();
     state.pointer.down = false;
     state.pointer.downStart = null;
+    state.pointer.dragDistance = 0;
     state.pointer.clickTarget = null;
     if (state.pointer.activeId !== null && canvas.hasPointerCapture(state.pointer.activeId)) {
       canvas.releasePointerCapture(state.pointer.activeId);
@@ -272,12 +273,14 @@
     state.orderHintCooldown = 0;
     state.scalePulse = 0;
     state.lastHintText = "";
-    state.keys.clear();
-    state.pointer.down = false;
-    state.pointer.clickTarget = null;
+    clearInputState();
 
     setScreen("playing");
     syncHud();
+  }
+
+  function restartCurrentLevel() {
+    loadLevel(state.levelIndex);
   }
 
   function setScale(delta) {
@@ -1540,7 +1543,7 @@
     if (e.code === "KeyR" && !e.repeat) {
       if (state.screen === "playing" || state.screen === "complete" || state.screen === "fail") {
         e.preventDefault();
-        loadLevel(state.levelIndex);
+        restartCurrentLevel();
         return;
       }
     }
@@ -1571,8 +1574,7 @@
   });
 
   window.addEventListener("blur", function () {
-    state.keys.clear();
-    state.pointer.down = false;
+    clearInputState();
   });
 
   // --- Menu & HUD Button Wiring ---
@@ -1846,7 +1848,7 @@
   });
   btnRetryHud.addEventListener("click", function () {
     if (state.screen !== "playing") return;
-    loadLevel(state.levelIndex);
+    restartCurrentLevel();
   });
   btnMenuHud.addEventListener("click", function () {
     if (state.screen !== "playing") return;
@@ -1859,7 +1861,7 @@
   });
   btnPauseRestart.addEventListener("click", function () {
     if (state.screen !== "paused") return;
-    loadLevel(state.levelIndex);
+    restartCurrentLevel();
   });
   btnPauseMenu.addEventListener("click", function () {
     if (state.screen !== "paused") return;
@@ -1873,7 +1875,7 @@
   });
   btnCompleteRetry.addEventListener("click", function () {
     if (state.screen !== "complete") return;
-    loadLevel(state.levelIndex);
+    restartCurrentLevel();
   });
   btnCompleteMenu.addEventListener("click", function () {
     if (state.screen !== "complete") return;
@@ -1882,7 +1884,7 @@
 
   btnFailRetry.addEventListener("click", function () {
     if (state.screen !== "fail") return;
-    loadLevel(state.levelIndex);
+    restartCurrentLevel();
   });
   btnFailMenu.addEventListener("click", function () {
     if (state.screen !== "fail") return;
