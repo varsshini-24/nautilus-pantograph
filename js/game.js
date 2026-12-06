@@ -104,6 +104,7 @@
     hazardSnapshot: null,
     feedback: null, // { text, tone, timer }
     bumpCooldown: 0,
+    orderHintCooldown: 0,
     scalePulse: 0,
     lastHintText: "",
     time: 0,
@@ -212,6 +213,11 @@
       hintBanner.classList.add("hidden");
       state.lastHintText = "";
       clearInputState();
+      if (nextScreen !== "paused") {
+        state.feedback = null;
+        state.bumpCooldown = 0;
+        state.orderHintCooldown = 0;
+      }
     }
 
     // Move keyboard focus to primary action or restore trigger when returning
@@ -263,7 +269,9 @@
     state.hazardSnapshot = evaluateHazard(level, 0);
     state.feedback = null;
     state.bumpCooldown = 0;
+    state.orderHintCooldown = 0;
     state.scalePulse = 0;
+    state.lastHintText = "";
     state.keys.clear();
     state.pointer.down = false;
     state.pointer.clickTarget = null;
@@ -276,7 +284,13 @@
     if (state.screen !== "playing") return;
     const idx = SCALES.indexOf(state.scale);
     const nextIdx = Math.max(0, Math.min(SCALES.length - 1, idx + delta));
-    if (nextIdx === idx) return;
+    if (nextIdx === idx) {
+      showFeedback(
+        delta < 0 ? "Minimum scale reached (" + SCALES[0] + "×)" : "Maximum scale reached (" + SCALES[SCALES.length - 1] + "×)",
+        "warn"
+      );
+      return;
+    }
 
     const prevTip = { x: state.wallTip.x, y: state.wallTip.y };
     state.scale = SCALES[nextIdx];
@@ -478,6 +492,18 @@
           break;
         }
       } else {
+        // Explain why touching an out-of-order point does not lock yet
+        if (state.orderHintCooldown <= 0) {
+          for (let j = state.completedCount + 1; j < level.points.length; j++) {
+            const future = level.points[j];
+            const futureWorld = { x: WALL_PIVOT.x + future.dx, y: WALL_PIVOT.y + future.dy };
+            if (distancePointToSegment(futureWorld, prevTip, currTip) <= POINT_HIT_RADIUS) {
+              showFeedback("Trace Point " + (state.completedCount + 1) + " first", "warn");
+              state.orderHintCooldown = 1.2;
+              break;
+            }
+          }
+        }
         break;
       }
     }
@@ -665,6 +691,7 @@
       if (state.feedback.timer <= 0) state.feedback = null;
     }
     if (state.bumpCooldown > 0) state.bumpCooldown -= dt;
+    if (state.orderHintCooldown > 0) state.orderHintCooldown -= dt;
     if (state.scalePulse > 0) state.scalePulse = Math.max(0, state.scalePulse - dt);
 
     if (state.screen !== "playing") return;
@@ -1408,10 +1435,24 @@
     );
   }
 
+  function isInsideWallPanel(pt) {
+    return (
+      pt.x >= WALL_PANEL.x &&
+      pt.x <= WALL_PANEL.x + WALL_PANEL.w &&
+      pt.y >= WALL_PANEL.y &&
+      pt.y <= WALL_PANEL.y + WALL_PANEL.h
+    );
+  }
+
   canvas.addEventListener("pointerdown", function (e) {
     if (state.screen !== "playing") return;
     const pt = canvasPointFromEvent(e);
-    if (!isInsideBlueprintPanel(pt)) return;
+    if (!isInsideBlueprintPanel(pt)) {
+      if (isInsideWallPanel(pt)) {
+        showFeedback("Steer from the left Blueprint panel", "warn");
+      }
+      return;
+    }
 
     const clamped = clampStylusToBounds(pt);
     state.pointer.down = true;

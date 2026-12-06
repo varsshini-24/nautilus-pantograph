@@ -27,7 +27,7 @@ window.NAUTILUS_LEVELS = [
     hazard: null,
     getHint: function (state) {
       if (state.completedCount === 0) {
-        return "Move the blueprint stylus with WASD, Arrows, or click-drag to reach Point 1.";
+        return "Goal: Seal all 4 points. Move the stylus (WASD, Arrows, or drag) to Point 1.";
       }
       if (state.completedCount === 1) {
         return "Steer across to Point 2.";
@@ -69,7 +69,7 @@ window.NAUTILUS_LEVELS = [
     hazard: null,
     getHint: function (state) {
       if (state.completedCount === 0) {
-        return "Steer up the left shaft to Point 1.";
+        return "Goal: Seal 6 points using Coast & Brake. Steer up the left shaft to Point 1.";
       }
       if (state.completedCount === 1) {
         if (state.frictionMode === "high") {
@@ -146,9 +146,9 @@ window.NAUTILUS_LEVELS = [
 
       if (state.completedCount === 0) {
         if (snap && snap.phase === "telegraph") {
-          return "Striped bands mark the next sweep path (safe now). Steer up the slot to Point 1.";
+          return "Goal: Seal 6 points between sweeps. Striped bands preview safely — steer to Point 1.";
         }
-        return "Steer up the narrow slot to Point 1.";
+        return "Goal: Seal 6 points between sweeps. Steer up the narrow slot to Point 1.";
       }
       if (state.completedCount === 1) {
         if (isUpper && snap.phase === "active") {
@@ -258,9 +258,9 @@ window.NAUTILUS_LEVELS = [
           return "Press Space or Friction for Brake through the tight turn.";
         }
         if (state.completedCount === 0 && snap && snap.phase === "telegraph") {
-          return "Striped bands preview safe before sweeping. Stay at 2× with Brake to reach Point 1.";
+          return "Goal: Seal 7 points to unlock the hatch. Striped bands preview safely — stay at 2× to Point 1.";
         }
-        return "Stay at 2× with Brake and round the tight turn to Point " + (state.completedCount + 1) + ".";
+        return "Goal: Seal 7 points to unlock the hatch. Stay at 2× with Brake to Point " + (state.completedCount + 1) + ".";
       }
       if (state.completedCount === 2) {
         if (isUpper && snap.phase === "active") {
