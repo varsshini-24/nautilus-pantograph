@@ -359,5 +359,102 @@ window.NAUTILUS_LEVELS = [
       }
       return "Reach the far-left relay at Point 6 to finish.";
     }
+  },
+  {
+    id: 6,
+    name: "Tidal Relay",
+    subtitle: "Coast open spans, brake into the central Safe Bay, and cross between tidal sweeps.",
+    cardDescription: "Time Coast & Brake crossings between tidal sweeps.",
+    startStylus: { x: -65, y: 3 },
+    startScale: 3,
+    startFriction: "high",
+    points: [
+      { dx: -195, dy: -115 },
+      { dx: 165, dy: -115 },
+      { dx: 165, dy: 5 },
+      { dx: 95, dy: 115 },
+      { dx: -185, dy: 115 },
+      { dx: -185, dy: 175 }
+    ],
+    obstacles: [
+      { x: -135, y: -45, w: 115, h: 50, label: "RELAY SPINE" },
+      { x: 185, y: 50, w: 65, h: 85, label: "TIDAL PIER" }
+    ],
+    safeZone: { x: 105, y: -25, w: 120, h: 60, label: "SAFE BAY" },
+    hazard: {
+      bandHeight: 80,
+      telegraphDuration: 2.5,
+      activeDuration: 2.8,
+      cooldownDuration: 1.5,
+      lanes: [
+        {
+          name: "NORTH TIDAL SURGE",
+          minY: -185,
+          maxY: -35,
+          direction: 1
+        },
+        {
+          name: "SOUTH TIDAL SURGE",
+          minY: 45,
+          maxY: 195,
+          direction: -1
+        }
+      ]
+    },
+    getHint: function (state) {
+      const snap = state.hazardSnapshot;
+      const isNorth = snap && snap.lane.direction > 0;
+      const isSouth = snap && snap.lane.direction < 0;
+
+      if (state.completedCount === 0) {
+        if (isNorth && snap.phase === "active") {
+          return "Goal: Seal 6 points between sweeps. Wait in the center gap until the north surge passes.";
+        }
+        if (isNorth && snap.phase === "telegraph") {
+          return "Goal: Seal 6 points between sweeps. North warning is safe for now — rise to Point 1 or wait here.";
+        }
+        return "Goal: Seal 6 points between sweeps. North corridor clear — move up to Point 1.";
+      }
+      if (state.completedCount === 1) {
+        if (isNorth && snap.phase === "active") {
+          return "Wait clear of the north band, then cross to Point 2.";
+        }
+        if (state.frictionMode === "high") {
+          return "Wide north span — press Space or Friction to Coast to Point 2 (or Brake).";
+        }
+        return "Coast across the north span to Point 2.";
+      }
+      if (state.completedCount === 2) {
+        if (state.frictionMode === "zero") {
+          return "Press Space or Friction for Brake to stop cleanly inside the Safe Bay at Point 3.";
+        }
+        return "Brake down into the Safe Bay at Point 3.";
+      }
+      if (state.completedCount === 3) {
+        if (isSouth && snap.phase === "active") {
+          return "Hold inside the Safe Bay until the south tidal surge passes.";
+        }
+        if (isSouth && snap.phase === "telegraph") {
+          return "South surge warning — wait in the Safe Bay or drop west of the pier to Point 4.";
+        }
+        return "South lane clear — drop past the pier to Point 4.";
+      }
+      if (state.completedCount === 4) {
+        if (isSouth && snap.phase === "active") {
+          return "Wait above the south band before crossing to Point 5.";
+        }
+        if (state.frictionMode === "high") {
+          return "Open south lane — Coast across to Point 5, then Brake for Point 6.";
+        }
+        return "Coast west across the south lane to Point 5.";
+      }
+      if (state.frictionMode === "zero") {
+        return "Press Space or Friction for Brake to lock Point 6.";
+      }
+      if (isSouth && snap.phase === "active") {
+        return "Wait out the south surge, then step down to Point 6.";
+      }
+      return "Step down to Point 6 to seal the relay.";
+    }
   }
 ];
