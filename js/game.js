@@ -901,12 +901,28 @@
   }
 
   function drawBlueprintSide() {
-    drawPanelFrame(BLUEPRINT_PANEL, "BLUEPRINT STYLUS", "CLICK / DRAG / KEYS");
+    drawPanelFrame(BLUEPRINT_PANEL, "BLUEPRINT (STEER)", "INPUT · 1×");
 
     const sheetX = BLUEPRINT_PIVOT.x - BLUEPRINT_HALF_W;
     const sheetY = BLUEPRINT_PIVOT.y - BLUEPRINT_HALF_H;
     const sheetW = BLUEPRINT_HALF_W * 2;
     const sheetH = BLUEPRINT_HALF_H * 2;
+
+    // Concise callout above the blueprint grid so steering location is unmistakable
+    const steerBannerW = 164;
+    const steerBannerH = 22;
+    const steerBannerX = BLUEPRINT_PIVOT.x - steerBannerW * 0.5;
+    const steerBannerY = sheetY - 40;
+    ctx.fillStyle = "rgba(16, 44, 66, 0.92)";
+    ctx.fillRect(steerBannerX, steerBannerY, steerBannerW, steerBannerH);
+    ctx.strokeStyle = "#4ec5d4";
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(steerBannerX, steerBannerY, steerBannerW, steerBannerH);
+    ctx.fillStyle = "#b6ebf5";
+    ctx.font = "bold 11px 'Segoe UI', sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("STEER STYLUS HERE", BLUEPRINT_PIVOT.x, steerBannerY + steerBannerH * 0.5);
 
     // Blueprint grid area
     ctx.fillStyle = "#0e2940";
@@ -956,14 +972,47 @@
     drawPantographArm(BLUEPRINT_PIVOT, state.stylus, false);
     drawPivotPin(BLUEPRINT_PIVOT, 6, "BP PIVOT");
 
-    // Stylus tip
-    ctx.fillStyle = state.frictionMode === "zero" ? "#ffd166" : "#6ff7ff";
+    // Controlled Stylus handle (crosshair pin, visually distinct from projected Wall Tip)
+    const stylusColor = state.frictionMode === "zero" ? "#ffd166" : "#6ff7ff";
+    ctx.strokeStyle = stylusColor;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(state.stylus.x - 11, state.stylus.y);
+    ctx.lineTo(state.stylus.x - 8, state.stylus.y);
+    ctx.moveTo(state.stylus.x + 8, state.stylus.y);
+    ctx.lineTo(state.stylus.x + 11, state.stylus.y);
+    ctx.moveTo(state.stylus.x, state.stylus.y - 11);
+    ctx.lineTo(state.stylus.x, state.stylus.y - 8);
+    ctx.moveTo(state.stylus.x, state.stylus.y + 8);
+    ctx.lineTo(state.stylus.x, state.stylus.y + 11);
+    ctx.stroke();
+
+    ctx.fillStyle = stylusColor;
     ctx.beginPath();
     ctx.arc(state.stylus.x, state.stylus.y, STYLUS_RADIUS, 0, Math.PI * 2);
     ctx.fill();
     ctx.strokeStyle = "#ffffff";
     ctx.lineWidth = 2;
     ctx.stroke();
+
+    // Concise STYLUS tag placed below (or above near bottom edge) without leaving the panel
+    const tagW = 50;
+    const tagH = 14;
+    const tagX = Math.max(
+      BLUEPRINT_PANEL.x + 10,
+      Math.min(BLUEPRINT_PANEL.x + BLUEPRINT_PANEL.w - tagW - 10, state.stylus.x - tagW * 0.5)
+    );
+    const tagY = state.stylus.y > sheetY + sheetH - 22 ? state.stylus.y - 25 : state.stylus.y + 13;
+    ctx.fillStyle = "rgba(8, 20, 34, 0.9)";
+    ctx.fillRect(tagX, tagY, tagW, tagH);
+    ctx.strokeStyle = stylusColor;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(tagX, tagY, tagW, tagH);
+    ctx.fillStyle = "#e6f4f8";
+    ctx.font = "bold 9px 'Segoe UI', sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("STYLUS", tagX + tagW * 0.5, tagY + tagH * 0.5);
 
     // Mechanical info readout inside blueprint panel bottom
     ctx.fillStyle = "#102438";
@@ -974,22 +1023,25 @@
 
     const dx = Math.round(state.stylus.x - BLUEPRINT_PIVOT.x);
     const dy = Math.round(state.stylus.y - BLUEPRINT_PIVOT.y);
+    const wx = Math.round(state.wallTip.x - WALL_PIVOT.x);
+    const wy = Math.round(state.wallTip.y - WALL_PIVOT.y);
 
     ctx.fillStyle = "#92b6c4";
     ctx.font = "12px Consolas, monospace";
     ctx.textAlign = "left";
     ctx.textBaseline = "top";
-    ctx.fillText("STYLUS OFFSET : (" + dx + ", " + dy + ")", BLUEPRINT_PANEL.x + 28, BLUEPRINT_PANEL.y + BLUEPRINT_PANEL.h - 96);
-    ctx.fillText("SCALE FACTOR  : " + state.scale + "×", BLUEPRINT_PANEL.x + 28, BLUEPRINT_PANEL.y + BLUEPRINT_PANEL.h - 75);
+    ctx.fillText("STYLUS (IN)  : (" + dx + ", " + dy + ")", BLUEPRINT_PANEL.x + 26, BLUEPRINT_PANEL.y + BLUEPRINT_PANEL.h - 96);
+    ctx.fillStyle = "#b6ebf5";
+    ctx.fillText("WALL (" + state.scale + "× OUT): (" + wx + ", " + wy + ")", BLUEPRINT_PANEL.x + 26, BLUEPRINT_PANEL.y + BLUEPRINT_PANEL.h - 75);
     ctx.fillStyle = state.frictionMode === "high" ? "#6fd8e6" : "#ffd166";
     ctx.fillText(
-      "CHAMBER MODE  : " + (state.frictionMode === "high" ? "HIGH (BRAKE)" : "ZERO (COAST)"),
-      BLUEPRINT_PANEL.x + 28,
+      "CHAMBER MODE : " + (state.frictionMode === "high" ? "HIGH (BRAKE)" : "ZERO (COAST)"),
+      BLUEPRINT_PANEL.x + 26,
       BLUEPRINT_PANEL.y + BLUEPRINT_PANEL.h - 54
     );
     ctx.fillStyle = "#7da8b8";
     ctx.font = "11px 'Segoe UI', sans-serif";
-    ctx.fillText("Wall Tip = Wall Pivot + Offset × " + state.scale, BLUEPRINT_PANEL.x + 28, BLUEPRINT_PANEL.y + BLUEPRINT_PANEL.h - 33);
+    ctx.fillText("Steer left pad -> Scaled projection on wall", BLUEPRINT_PANEL.x + 26, BLUEPRINT_PANEL.y + BLUEPRINT_PANEL.h - 33);
   }
 
   function drawMechanicalCoupling() {
@@ -1018,8 +1070,8 @@
     ctx.stroke();
 
     // Scale gear box in the gap
-    const boxW = 36;
-    const boxH = 44;
+    const boxW = 38;
+    const boxH = 48;
     ctx.fillStyle = state.scalePulse > 0 ? "#245c6e" : "#12293d";
     ctx.fillRect(midX - boxW * 0.5, midY - boxH * 0.5, boxW, boxH);
     ctx.strokeStyle = state.scalePulse > 0 ? "#ffd166" : "#4ec5d4";
@@ -1027,10 +1079,14 @@
     ctx.strokeRect(midX - boxW * 0.5, midY - boxH * 0.5, boxW, boxH);
 
     ctx.fillStyle = "#ffffff";
-    ctx.font = "bold 15px 'Segoe UI', sans-serif";
+    ctx.font = "bold 14px 'Segoe UI', sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText(state.scale + "×", midX, midY);
+    ctx.fillText(state.scale + "×", midX, midY - 6);
+
+    ctx.fillStyle = "#6ff7ff";
+    ctx.font = "bold 11px 'Segoe UI', sans-serif";
+    ctx.fillText("→", midX, midY + 12);
   }
 
   function drawLevelProps(level) {
@@ -1240,7 +1296,7 @@
 
   function drawWallSide() {
     const level = getCurrentLevel();
-    drawPanelFrame(WALL_PANEL, "ABYSSAL REPAIR WALL", "SCALE " + state.scale + "×");
+    drawPanelFrame(WALL_PANEL, "ABYSSAL WALL (RESULT)", "PROJECTION " + state.scale + "×");
 
     // Clip interior of wall panel for clean plating, bubbles, and hazards
     ctx.save();
@@ -1303,7 +1359,7 @@
     ctx.textAlign = "left";
     ctx.textBaseline = "bottom";
     ctx.fillText(
-      state.scale + "× REACH",
+      state.scale + "× SCALED REACH",
       WALL_PIVOT.x - reachW * 0.5 + 6,
       WALL_PIVOT.y - reachH * 0.5 - 3
     );
@@ -1507,19 +1563,54 @@
     drawPantographArm(WALL_PIVOT, state.wallTip, true);
     drawPivotPin(WALL_PIVOT, 8, "WALL PIVOT");
 
-    // Wall tip halo and head
-    ctx.fillStyle = state.frictionMode === "zero" ? "rgba(255, 209, 102, 0.22)" : "rgba(111, 247, 255, 0.22)";
+    // Projected Wall Tip (visually distinct projection head + outer dashed ring + tag)
+    const tipColor = state.frictionMode === "zero" ? "#ffd166" : "#6ff7ff";
+    ctx.fillStyle = state.frictionMode === "zero" ? "rgba(255, 209, 102, 0.2)" : "rgba(111, 247, 255, 0.2)";
     ctx.beginPath();
-    ctx.arc(state.wallTip.x, state.wallTip.y, WALL_TIP_RADIUS + 7, 0, Math.PI * 2);
+    ctx.arc(state.wallTip.x, state.wallTip.y, WALL_TIP_RADIUS + 8, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.fillStyle = state.frictionMode === "zero" ? "#ffd166" : "#6ff7ff";
+    ctx.save();
+    ctx.setLineDash([4, 3]);
+    ctx.strokeStyle = tipColor;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(state.wallTip.x, state.wallTip.y, WALL_TIP_RADIUS + 5, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.fillStyle = "#0b2436";
     ctx.beginPath();
     ctx.arc(state.wallTip.x, state.wallTip.y, WALL_TIP_RADIUS, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = "#ffffff";
-    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = tipColor;
+    ctx.lineWidth = 3;
     ctx.stroke();
+
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.arc(state.wallTip.x, state.wallTip.y, 4, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Concise projection label clamped inside wall panel interior
+    const tipLabel = "WALL TIP · " + state.scale + "×";
+    ctx.font = "bold 9px 'Segoe UI', sans-serif";
+    const tipTagW = ctx.measureText(tipLabel).width + 10;
+    const tipTagH = 14;
+    const tipTagX = Math.max(
+      WALL_PANEL.x + 8,
+      Math.min(WALL_PANEL.x + WALL_PANEL.w - tipTagW - 8, state.wallTip.x - tipTagW * 0.5)
+    );
+    const tipTagY = state.wallTip.y > WALL_PANEL.y + WALL_PANEL.h - 34 ? state.wallTip.y - 30 : state.wallTip.y + 18;
+    ctx.fillStyle = "rgba(8, 20, 34, 0.9)";
+    ctx.fillRect(tipTagX, tipTagY, tipTagW, tipTagH);
+    ctx.strokeStyle = tipColor;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(tipTagX, tipTagY, tipTagW, tipTagH);
+    ctx.fillStyle = "#e6f4f8";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(tipLabel, tipTagX + tipTagW * 0.5, tipTagY + tipTagH * 0.5);
 
     // Brief feedback toast inside top-right of wall panel
     if (state.feedback) {
