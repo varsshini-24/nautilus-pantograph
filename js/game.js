@@ -33,6 +33,7 @@
   const hudLevelName = document.getElementById("hud-level-name");
   const hudProgress = document.getElementById("hud-progress");
   const hudProgressSegments = document.getElementById("hud-progress-segments");
+  const hudTimer = document.getElementById("hud-timer");
   const hudScaleValue = document.getElementById("hud-scale-value");
   const hudHazardStatus = document.getElementById("hud-hazard-status");
 
@@ -56,6 +57,7 @@
   const levelsProgressSummaryEl = document.getElementById("levels-progress-summary");
   const completeChamberEl = document.getElementById("complete-chamber");
   const completeSummaryEl = document.getElementById("complete-summary");
+  const completeTimeEl = document.getElementById("complete-time");
   const completeNextEl = document.getElementById("complete-next");
   const campaignSummaryEl = document.getElementById("campaign-summary");
   const campaignChambersEl = document.getElementById("campaign-chambers");
@@ -270,6 +272,8 @@
     completedCount: 0,
     completedLevels: loadSavedProgress(),
     soundEnabled: loadSoundPreference(),
+    elapsedTime: 0,
+    lastTimerText: "",
     hazardTimer: 0,
     hazardSnapshot: null,
     feedback: null, // { text, tone, timer }
@@ -433,6 +437,8 @@
     state.scale = level.startScale;
     state.frictionMode = level.startFriction;
     state.completedCount = 0;
+    state.elapsedTime = 0;
+    state.lastTimerText = "";
     state.stylus = clampStylusToBounds({
       x: BLUEPRINT_PIVOT.x + level.startStylus.x,
       y: BLUEPRINT_PIVOT.y + level.startStylus.y
@@ -515,10 +521,30 @@
     syncHud();
   }
 
+  function formatElapsedTime(seconds) {
+    const safe = Math.max(0, Number.isFinite(seconds) ? seconds : 0);
+    const totalTenths = Math.floor(safe * 10 + 1e-6);
+    const tenths = totalTenths % 10;
+    const totalSeconds = Math.floor(totalTenths / 10);
+    const mins = Math.floor(totalSeconds / 60);
+    const secs = totalSeconds % 60;
+    return mins + ":" + (secs < 10 ? "0" : "") + secs + "." + tenths;
+  }
+
+  function syncHudTimer() {
+    if (!hudTimer) return;
+    const text = "Time " + formatElapsedTime(state.elapsedTime);
+    if (text !== state.lastTimerText) {
+      hudTimer.textContent = text;
+      state.lastTimerText = text;
+    }
+  }
+
   function syncHud() {
     const level = getCurrentLevel();
     hudLevelName.textContent = level.id + ". " + level.name;
     hudProgress.textContent = "Trace " + state.completedCount + " / " + level.points.length;
+    syncHudTimer();
 
     // Rebuild or update segmented trace indicator using the level's actual point count
     if (hudProgressSegments.children.length !== level.points.length) {
@@ -698,6 +724,9 @@
             completeSummaryEl.textContent =
               state.completedCount + " of " + level.points.length + " points traced · Chamber " +
               (state.levelIndex + 1) + " of " + levels.length;
+            if (completeTimeEl) {
+              completeTimeEl.textContent = "Time: " + formatElapsedTime(state.elapsedTime);
+            }
             completeNextEl.textContent =
               "Next Chamber: " + nextLevel.id + ". " + nextLevel.name;
             setScreen("complete");
@@ -915,6 +944,9 @@
     if (state.scalePulse > 0) state.scalePulse = Math.max(0, state.scalePulse - dt);
 
     if (state.screen !== "playing") return;
+
+    state.elapsedTime += dt;
+    syncHudTimer();
 
     const level = getCurrentLevel();
     state.prevWallTip = { x: state.wallTip.x, y: state.wallTip.y };

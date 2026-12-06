@@ -136,6 +136,12 @@ body {
   white-space: nowrap;
 }
 
+.timer-badge {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--blueprint-pale);
+}
+
 .hazard-badge.is-safe {
   background: #0f2c36;
   border-color: #2f7d82;
@@ -504,6 +510,14 @@ button:focus-visible {
   color: var(--blueprint-pale);
 }
 
+.complete-time {
+  margin: 0 0 10px;
+  font-size: 0.96rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: #ffd166;
+}
+
 .complete-next {
   margin: 0 auto 16px;
   padding: 6px 12px;
@@ -571,6 +585,11 @@ button:focus-visible {
   .complete-overlay .status-summary {
     margin-bottom: 6px;
     font-size: 0.82rem;
+  }
+
+  .complete-time {
+    margin-bottom: 6px;
+    font-size: 0.86rem;
   }
 
   .complete-next {
@@ -742,6 +761,11 @@ button:focus-visible {
 
   .complete-overlay .status-summary {
     font-size: 0.74rem;
+    margin-bottom: 4px;
+  }
+
+  .complete-time {
+    font-size: 0.78rem;
     margin-bottom: 4px;
   }
 
@@ -1248,6 +1272,11 @@ code {
   .pause-overlay .status-summary {
     font-size: 0.8rem;
     margin-bottom: 5px;
+  }
+
+  .complete-time {
+    font-size: 0.82rem;
+    margin-bottom: 4px;
   }
 
   .complete-next {
