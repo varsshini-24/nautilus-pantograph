@@ -2915,33 +2915,59 @@
 
       const status = document.createElement("span");
       status.className = "level-card-status " + (completed ? "is-completed" : playable ? "is-open" : "is-locked");
-      status.textContent = completed ? "Cleared" : playable ? "Open" : "Locked";
+      status.textContent = completed ? "✓ Cleared" : playable ? "Open" : "Locked";
 
       header.appendChild(title);
       header.appendChild(status);
 
       const preview = createLevelPreviewSvg(lvl);
 
-      const footer = document.createElement("span");
-      footer.className = "level-card-footer";
-
       const desc = document.createElement("span");
       desc.className = "level-card-desc";
       desc.textContent = lvl.cardDescription || lvl.subtitle;
 
-      const bestTime = state.bestTimes[lvl.id];
-      const bestEl = document.createElement("span");
-      bestEl.className = "level-card-best";
-      bestEl.textContent =
-        typeof bestTime === "number"
-          ? "Best " + formatElapsedTime(bestTime)
-          : "Best —";
+      const tagsEl = document.createElement("span");
+      tagsEl.className = "level-card-tags";
+      const tags = Array.isArray(lvl.mechanicTags) && lvl.mechanicTags.length > 0
+        ? lvl.mechanicTags
+        : [lvl.points.length + " Pts"];
+      tags.forEach(function (tag) {
+        const chip = document.createElement("span");
+        chip.className = "level-card-tag";
+        chip.textContent = tag;
+        tagsEl.appendChild(chip);
+      });
 
-      footer.appendChild(desc);
+      const footer = document.createElement("span");
+      footer.className = "level-card-footer";
+
+      const bestTime = state.bestTimes[lvl.id];
+      const hasBest = typeof bestTime === "number" && Number.isFinite(bestTime);
+      const bestEl = document.createElement("span");
+      bestEl.className = "level-card-best" + (hasBest ? "" : " is-empty");
+      bestEl.textContent = hasBest
+        ? "Best " + formatElapsedTime(bestTime)
+        : "Best —";
+
+      const actionEl = document.createElement("span");
+      actionEl.className = "level-card-action";
+      actionEl.textContent = completed ? "Replay →" : playable ? "Play →" : "Locked";
+
       footer.appendChild(bestEl);
+      footer.appendChild(actionEl);
+
+      cardBtn.setAttribute(
+        "aria-label",
+        "Chamber " + lvl.id + ": " + lvl.name + ", " +
+        (completed ? "Cleared" : playable ? "Open" : "Locked") + ", " +
+        (hasBest ? "Best " + formatElapsedTime(bestTime) : "No best time recorded") + ", " +
+        tags.join(", ")
+      );
 
       cardBtn.appendChild(header);
       cardBtn.appendChild(preview);
+      cardBtn.appendChild(desc);
+      cardBtn.appendChild(tagsEl);
       cardBtn.appendChild(footer);
       levelListEl.appendChild(cardBtn);
     });
