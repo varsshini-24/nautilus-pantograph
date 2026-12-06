@@ -50,6 +50,7 @@
   const overlayCampaign = document.getElementById("overlay-campaign");
 
   const levelListEl = document.getElementById("level-list");
+  const levelsProgressSummaryEl = document.getElementById("levels-progress-summary");
   const completeChamberEl = document.getElementById("complete-chamber");
   const completeSummaryEl = document.getElementById("complete-summary");
   const completeNextEl = document.getElementById("complete-next");
@@ -98,6 +99,7 @@
     wallTip: { x: WALL_PIVOT.x, y: WALL_PIVOT.y },
     prevWallTip: { x: WALL_PIVOT.x, y: WALL_PIVOT.y },
     completedCount: 0,
+    completedLevels: new Set(),
     hazardTimer: 0,
     hazardSnapshot: null,
     feedback: null, // { text, tone, timer }
@@ -224,7 +226,8 @@
     } else if (nextScreen === "campaign") {
       btnCampaignMenu.focus();
     } else if (nextScreen === "levels") {
-      const firstBtn = levelListEl.querySelector("button");
+      buildLevelSelectList();
+      const firstBtn = levelListEl.querySelector("button:not(:disabled)") || btnLevelsBack;
       if (firstBtn) firstBtn.focus();
     } else if (nextScreen === "controls") {
       btnControlsBack.focus();
@@ -459,6 +462,7 @@
         syncHud();
 
         if (state.completedCount >= level.points.length) {
+          state.completedLevels.add(level.id);
           if (state.levelIndex === window.NAUTILUS_LEVELS.length - 1) {
             renderCampaignCompleteDetails();
             setScreen("campaign");
@@ -1700,20 +1704,47 @@
     return svg;
   }
 
+  function isLevelPlayable(lvl) {
+    return !lvl.locked;
+  }
+
   function buildLevelSelectList() {
     levelListEl.innerHTML = "";
+    let clearedCount = 0;
+
     window.NAUTILUS_LEVELS.forEach(function (lvl, idx) {
+      const playable = isLevelPlayable(lvl);
+      const completed = state.completedLevels.has(lvl.id);
+      if (completed) clearedCount += 1;
+
       const cardBtn = document.createElement("button");
       cardBtn.type = "button";
       cardBtn.className = "level-card-btn";
+      if (completed) cardBtn.classList.add("is-completed");
+      if (!playable) {
+        cardBtn.classList.add("is-locked");
+        cardBtn.disabled = true;
+        cardBtn.setAttribute("aria-disabled", "true");
+      }
+
       cardBtn.addEventListener("click", function () {
-        if (state.screen !== "levels") return;
+        if (state.screen !== "levels" || !playable) return;
         loadLevel(idx);
       });
+
+      const header = document.createElement("span");
+      header.className = "level-card-header";
 
       const title = document.createElement("span");
       title.className = "level-card-title";
       title.textContent = lvl.id + ". " + lvl.name;
+
+      const status = document.createElement("span");
+      status.className = "level-card-status " + (completed ? "is-completed" : playable ? "is-open" : "is-locked");
+      status.textContent = completed ? "Cleared" : playable ? "Open" : "Locked";
+
+      header.appendChild(title);
+      header.appendChild(status);
 
       const preview = createLevelPreviewSvg(lvl);
 
@@ -1721,11 +1752,16 @@
       desc.className = "level-card-desc";
       desc.textContent = lvl.cardDescription || lvl.subtitle;
 
-      cardBtn.appendChild(title);
+      cardBtn.appendChild(header);
       cardBtn.appendChild(preview);
       cardBtn.appendChild(desc);
       levelListEl.appendChild(cardBtn);
     });
+
+    if (levelsProgressSummaryEl) {
+      levelsProgressSummaryEl.textContent =
+        clearedCount + " of " + window.NAUTILUS_LEVELS.length + " chambers cleared";
+    }
   }
 
   btnPlay.addEventListener("click", function () {

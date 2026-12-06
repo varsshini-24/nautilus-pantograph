@@ -818,8 +818,22 @@ button:focus-visible {
   margin-bottom: 12px;
 }
 
+.levels-overlay .levels-header-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+
 .levels-overlay .levels-header h2 {
   margin: 0;
+}
+
+.levels-overlay .levels-progress-summary {
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: #8ee6db;
 }
 
 .levels-overlay .level-list {
@@ -840,6 +854,17 @@ button:focus-visible {
   border-radius: 6px;
 }
 
+.levels-overlay .level-card-btn.is-completed {
+  border-color: #3f9c92;
+  background: #0e2738;
+}
+
+.levels-overlay .level-card-btn.is-locked {
+  opacity: 0.58;
+  border-color: #1f4452;
+  background: #091726;
+}
+
 .levels-overlay .level-card-btn:hover:not(:disabled) {
   background: #14304a;
   border-color: var(--teal-accent);
@@ -851,10 +876,45 @@ button:focus-visible {
   border-color: var(--focus-ring);
 }
 
+.levels-overlay .level-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
 .levels-overlay .level-card-title {
   font-size: 0.96rem;
   font-weight: 700;
   color: var(--blueprint-pale);
+}
+
+.levels-overlay .level-card-status {
+  padding: 2px 7px;
+  border-radius: 3px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.levels-overlay .level-card-status.is-open {
+  background: #123347;
+  border: 1px solid #3c8899;
+  color: #b6ebf5;
+}
+
+.levels-overlay .level-card-status.is-completed {
+  background: #123c3a;
+  border: 1px solid #5eead4;
+  color: #b7fff2;
+}
+
+.levels-overlay .level-card-status.is-locked {
+  background: #102030;
+  border: 1px solid #2b4d5c;
+  color: #7d9aa6;
 }
 
 .levels-overlay .level-preview-svg {
@@ -875,8 +935,64 @@ button:focus-visible {
 }
 
 @media (max-width: 680px) {
+  .levels-overlay {
+    padding: 8px;
+  }
+
+  .levels-overlay .levels-card {
+    padding: 12px 14px;
+  }
+
   .levels-overlay .level-list {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 480px) {
+  .levels-overlay {
+    padding: 6px;
+  }
+
+  .levels-overlay .levels-card {
+    padding: 10px 12px;
+  }
+
+  .levels-overlay .levels-header {
+    margin-bottom: 8px;
+  }
+
+  .levels-overlay .levels-header h2 {
+    font-size: 1.12rem;
+  }
+
+  .levels-overlay .levels-progress-summary {
+    font-size: 0.76rem;
+  }
+
+  .levels-overlay .level-card-btn {
+    padding: 7px 9px;
+    gap: 4px;
+  }
+
+  .levels-overlay .level-card-title {
+    font-size: 0.88rem;
+  }
+
+  .levels-overlay .level-preview-svg {
+    height: 70px;
+  }
+
+  .levels-overlay .level-card-desc {
+    font-size: 0.76rem;
+  }
+
+  .levels-overlay .overlay-actions {
+    margin-top: 8px;
+  }
+
+  .levels-overlay .overlay-actions button {
+    padding: 6px 12px;
+    font-size: 0.84rem;
   }
 }
 
