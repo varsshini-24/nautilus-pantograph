@@ -2294,6 +2294,16 @@
     clearInputState();
   });
 
+  document.addEventListener("visibilitychange", function () {
+    if (document.hidden) {
+      if (state.screen === "playing") {
+        pauseGame();
+      } else {
+        clearInputState();
+      }
+    }
+  });
+
   // --- Menu & HUD Button Wiring ---
   function renderCampaignCompleteDetails(finalTimeResult) {
     const levels = getLevels();
