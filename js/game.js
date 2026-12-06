@@ -20,6 +20,7 @@
   const POINT_HIT_RADIUS = 24;
   const MAX_STYLUS_SPEED = 115; // px/s in blueprint space
   const PROGRESS_STORAGE_KEY = "nautilus-pantograph-cleared-v1";
+  const BEST_TIMES_STORAGE_KEY = "nautilus-pantograph-best-times-v1";
   const SOUND_STORAGE_KEY = "nautilus-pantograph-sound-v1";
 
   // DOM references
@@ -58,8 +59,12 @@
   const completeChamberEl = document.getElementById("complete-chamber");
   const completeSummaryEl = document.getElementById("complete-summary");
   const completeTimeEl = document.getElementById("complete-time");
+  const completeBestBadgeEl = document.getElementById("complete-best-badge");
+  const completeBestEl = document.getElementById("complete-best");
   const completeNextEl = document.getElementById("complete-next");
   const campaignSummaryEl = document.getElementById("campaign-summary");
+  const campaignTimeEl = document.getElementById("campaign-time");
+  const campaignBestBadgeEl = document.getElementById("campaign-best-badge");
   const campaignChambersEl = document.getElementById("campaign-chambers");
 
   // Buttons inside overlays
@@ -259,6 +264,62 @@
     }
   }
 
+  function loadBestTimes() {
+    const times = {};
+    try {
+      const raw = window.localStorage.getItem(BEST_TIMES_STORAGE_KEY);
+      if (!raw) return times;
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return times;
+      const validIds = new Set(
+        getLevels().map(function (lvl) {
+          return String(lvl.id);
+        })
+      );
+      Object.keys(parsed).forEach(function (key) {
+        const val = parsed[key];
+        if (validIds.has(key) && typeof val === "number" && Number.isFinite(val) && val >= 0) {
+          times[Number(key)] = val;
+        }
+      });
+    } catch (_) {
+      return {};
+    }
+    return times;
+  }
+
+  function saveBestTimes() {
+    try {
+      window.localStorage.setItem(
+        BEST_TIMES_STORAGE_KEY,
+        JSON.stringify(state.bestTimes)
+      );
+    } catch (_) {
+      // Keep the game playable even when storage is disabled or throws
+    }
+  }
+
+  function quantizeElapsedTenths(seconds) {
+    const safe = Math.max(0, Number.isFinite(seconds) ? seconds : 0);
+    return Math.floor(safe * 10 + 1e-6) / 10;
+  }
+
+  function recordCompletionTime(levelId, elapsedSeconds) {
+    const runTime = quantizeElapsedTenths(elapsedSeconds);
+    const prevBest = state.bestTimes[levelId];
+    const hasPrev = typeof prevBest === "number" && Number.isFinite(prevBest);
+    const isNewBest = !hasPrev || runTime < prevBest;
+    if (isNewBest) {
+      state.bestTimes[levelId] = runTime;
+      saveBestTimes();
+    }
+    return {
+      runTime: runTime,
+      bestTime: state.bestTimes[levelId],
+      isNewBest: isNewBest
+    };
+  }
+
   // Mutable game state
   const state = {
     screen: "menu", // 'menu' | 'levels' | 'controls' | 'playing' | 'paused' | 'complete' | 'fail' | 'campaign'
@@ -271,6 +332,7 @@
     prevWallTip: { x: WALL_PIVOT.x, y: WALL_PIVOT.y },
     completedCount: 0,
     completedLevels: loadSavedProgress(),
+    bestTimes: loadBestTimes(),
     soundEnabled: loadSoundPreference(),
     elapsedTime: 0,
     lastTimerText: "",
@@ -712,10 +774,11 @@
         if (state.completedCount >= level.points.length) {
           state.completedLevels.add(level.id);
           saveProgress();
+          const timeResult = recordCompletionTime(level.id, state.elapsedTime);
           const levels = getLevels();
           if (isFinalLevel(state.levelIndex)) {
             cueToPlay = "campaign";
-            renderCampaignCompleteDetails();
+            renderCampaignCompleteDetails(timeResult);
             setScreen("campaign");
           } else {
             cueToPlay = "clear";
@@ -725,7 +788,13 @@
               state.completedCount + " of " + level.points.length + " points traced · Chamber " +
               (state.levelIndex + 1) + " of " + levels.length;
             if (completeTimeEl) {
-              completeTimeEl.textContent = "Time: " + formatElapsedTime(state.elapsedTime);
+              completeTimeEl.textContent = "Time: " + formatElapsedTime(timeResult.runTime);
+            }
+            if (completeBestBadgeEl) {
+              completeBestBadgeEl.classList.toggle("hidden", !timeResult.isNewBest);
+            }
+            if (completeBestEl) {
+              completeBestEl.textContent = "Best: " + formatElapsedTime(timeResult.bestTime);
             }
             completeNextEl.textContent =
               "Next Chamber: " + nextLevel.id + ". " + nextLevel.name;
@@ -2147,7 +2216,7 @@
   });
 
   // --- Menu & HUD Button Wiring ---
-  function renderCampaignCompleteDetails() {
+  function renderCampaignCompleteDetails(finalTimeResult) {
     const levels = getLevels();
     let clearedCount = 0;
     levels.forEach(function (lvl) {
@@ -2155,6 +2224,14 @@
     });
     if (campaignSummaryEl) {
       campaignSummaryEl.textContent = clearedCount + " of " + levels.length + " chambers cleared";
+    }
+    if (campaignTimeEl) {
+      campaignTimeEl.textContent = finalTimeResult
+        ? "Time: " + formatElapsedTime(finalTimeResult.runTime) + " (Best: " + formatElapsedTime(finalTimeResult.bestTime) + ")"
+        : "";
+    }
+    if (campaignBestBadgeEl) {
+      campaignBestBadgeEl.classList.toggle("hidden", !(finalTimeResult && finalTimeResult.isNewBest));
     }
     if (campaignChambersEl) {
       campaignChambersEl.innerHTML = "";
@@ -2369,13 +2446,27 @@
 
       const preview = createLevelPreviewSvg(lvl);
 
+      const footer = document.createElement("span");
+      footer.className = "level-card-footer";
+
       const desc = document.createElement("span");
       desc.className = "level-card-desc";
       desc.textContent = lvl.cardDescription || lvl.subtitle;
 
+      const bestTime = state.bestTimes[lvl.id];
+      const bestEl = document.createElement("span");
+      bestEl.className = "level-card-best";
+      bestEl.textContent =
+        typeof bestTime === "number"
+          ? "Best " + formatElapsedTime(bestTime)
+          : "Best —";
+
+      footer.appendChild(desc);
+      footer.appendChild(bestEl);
+
       cardBtn.appendChild(header);
       cardBtn.appendChild(preview);
-      cardBtn.appendChild(desc);
+      cardBtn.appendChild(footer);
       levelListEl.appendChild(cardBtn);
     });
 
