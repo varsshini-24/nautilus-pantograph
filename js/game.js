@@ -68,6 +68,7 @@
   const campaignChambersEl = document.getElementById("campaign-chambers");
 
   // Buttons inside overlays
+  const btnContinue = document.getElementById("btn-continue");
   const btnPlay = document.getElementById("btn-play");
   const btnLevelSelect = document.getElementById("btn-level-select");
   const btnControls = document.getElementById("btn-controls");
@@ -426,6 +427,38 @@
     syncHud();
   }
 
+  function getContinueTargetIndex() {
+    const levels = getLevels();
+    if (levels.length === 0 || state.completedLevels.size === 0) return -1;
+    let hasClearedValid = false;
+    let firstUncleared = -1;
+    for (let i = 0; i < levels.length; i++) {
+      if (state.completedLevels.has(levels[i].id)) {
+        hasClearedValid = true;
+      } else if (firstUncleared === -1 && isLevelPlayable(levels[i])) {
+        firstUncleared = i;
+      }
+    }
+    return hasClearedValid ? firstUncleared : -1;
+  }
+
+  function syncMenuActions() {
+    if (!btnContinue || !btnPlay) return;
+    const targetIdx = getContinueTargetIndex();
+    const canContinue = targetIdx !== -1;
+    btnContinue.classList.toggle("hidden", !canContinue);
+    btnPlay.classList.toggle("primary-btn", !canContinue);
+    btnPlay.classList.toggle("secondary-btn", canContinue);
+    if (canContinue) {
+      const targetLvl = getLevels()[targetIdx];
+      btnContinue.title = "Continue at " + targetLvl.id + ". " + targetLvl.name;
+      btnContinue.setAttribute("aria-label", "Continue Campaign (" + targetLvl.id + ". " + targetLvl.name + ")");
+    } else {
+      btnContinue.removeAttribute("title");
+      btnContinue.removeAttribute("aria-label");
+    }
+  }
+
   function setScreen(nextScreen) {
     const prevScreen = state.screen;
     state.screen = nextScreen;
@@ -457,6 +490,10 @@
       }
     }
 
+    if (nextScreen === "menu") {
+      syncMenuActions();
+    }
+
     // Move keyboard focus to primary action or restore trigger when returning
     if (nextScreen === "paused") {
       btnPauseResume.focus();
@@ -483,6 +520,8 @@
         btnLevelSelect.focus();
       } else if (prevScreen === "controls") {
         btnControls.focus();
+      } else if (btnContinue && !btnContinue.classList.contains("hidden")) {
+        btnContinue.focus();
       } else {
         btnPlay.focus();
       }
@@ -2132,7 +2171,11 @@
   canvas.addEventListener("pointercancel", finishPointer);
 
   function getModalFocusables(screen) {
-    if (screen === "menu") return [btnPlay, btnLevelSelect, btnControls, btnSoundMenu];
+    if (screen === "menu") {
+      return [btnContinue, btnPlay, btnLevelSelect, btnControls, btnSoundMenu].filter(function (btn) {
+        return btn && !btn.classList.contains("hidden");
+      });
+    }
     if (screen === "levels") {
       const cards = Array.from(levelListEl.querySelectorAll("button:not(:disabled)"));
       return cards.concat([btnLevelsBack]);
@@ -2487,6 +2530,16 @@
   window.addEventListener("pointerdown", markUserInteraction, true);
   window.addEventListener("keydown", markUserInteraction, true);
   window.addEventListener("click", markUserInteraction, true);
+
+  if (btnContinue) {
+    btnContinue.addEventListener("click", function () {
+      if (state.screen !== "menu") return;
+      const targetIdx = getContinueTargetIndex();
+      if (targetIdx !== -1) {
+        loadLevel(targetIdx);
+      }
+    });
+  }
 
   btnPlay.addEventListener("click", function () {
     if (state.screen !== "menu") return;
