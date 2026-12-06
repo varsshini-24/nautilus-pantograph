@@ -974,7 +974,7 @@
     btnScaleUp.disabled = scaleUpDisabled;
 
     const isHigh = state.frictionMode === "high";
-    btnFrictionToggle.textContent = isHigh ? "High Friction · Brake" : "Zero Friction · Coast";
+    btnFrictionToggle.textContent = isHigh ? "▪ High Friction · Brake" : "» Zero Friction · Coast";
     btnFrictionToggle.classList.toggle("friction-high", isHigh);
     btnFrictionToggle.classList.toggle("friction-zero", !isHigh);
 
@@ -984,17 +984,17 @@
       hudHazardStatus.classList.add("is-safe");
     } else if (level.hazard && state.hazardSnapshot) {
       if (state.hazardSnapshot.phase === "telegraph") {
-        hudHazardStatus.textContent = "Pressure: Warning " + state.hazardSnapshot.remaining.toFixed(1) + "s";
+        hudHazardStatus.textContent = "▲ Pressure: Warning " + state.hazardSnapshot.remaining.toFixed(1) + "s";
         hudHazardStatus.classList.add("is-telegraph");
       } else if (state.hazardSnapshot.phase === "active") {
-        hudHazardStatus.textContent = "Pressure: ACTIVE";
+        hudHazardStatus.textContent = "✖ Pressure: ACTIVE";
         hudHazardStatus.classList.add("is-active");
       } else {
-        hudHazardStatus.textContent = "Pressure: Clear";
+        hudHazardStatus.textContent = "✓ Pressure: Clear";
         hudHazardStatus.classList.add("is-safe");
       }
     } else {
-      hudHazardStatus.textContent = "Pressure: Safe";
+      hudHazardStatus.textContent = "✓ Pressure: Safe";
       hudHazardStatus.classList.add("is-safe");
     }
 
@@ -1626,20 +1626,22 @@
     drawPantographArm(BLUEPRINT_PIVOT, state.stylus, false);
     drawPivotPin(BLUEPRINT_PIVOT, 6, "BP PIVOT");
 
-    // Controlled Stylus handle (crosshair pin, visually distinct from projected Wall Tip)
+    // Controlled Stylus handle (square collar in Brake vs dashed ring in Coast)
     const stylusColor = state.frictionMode === "zero" ? "#ffd166" : "#6ff7ff";
-    ctx.strokeStyle = stylusColor;
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.moveTo(state.stylus.x - 11, state.stylus.y);
-    ctx.lineTo(state.stylus.x - 8, state.stylus.y);
-    ctx.moveTo(state.stylus.x + 8, state.stylus.y);
-    ctx.lineTo(state.stylus.x + 11, state.stylus.y);
-    ctx.moveTo(state.stylus.x, state.stylus.y - 11);
-    ctx.lineTo(state.stylus.x, state.stylus.y - 8);
-    ctx.moveTo(state.stylus.x, state.stylus.y + 8);
-    ctx.lineTo(state.stylus.x, state.stylus.y + 11);
-    ctx.stroke();
+    if (state.frictionMode === "high") {
+      ctx.strokeStyle = "#b6ebf5";
+      ctx.lineWidth = 1.6;
+      ctx.strokeRect(state.stylus.x - 10, state.stylus.y - 10, 20, 20);
+    } else {
+      ctx.save();
+      ctx.setLineDash([3, 3]);
+      ctx.strokeStyle = "#ffd166";
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.arc(state.stylus.x, state.stylus.y, 11.5, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
 
     ctx.fillStyle = stylusColor;
     ctx.beginPath();
@@ -1649,8 +1651,10 @@
     ctx.lineWidth = 2;
     ctx.stroke();
 
-    // Concise STYLUS tag placed below (or above near bottom edge) without leaving the panel
-    const tagW = 50;
+    // Concise STYLUS tag with mode glyph placed below (or above near bottom edge)
+    const stylusLabel = state.frictionMode === "high" ? "STYLUS · BRK" : "STYLUS · CST";
+    ctx.font = "bold 9px 'Segoe UI', sans-serif";
+    const tagW = ctx.measureText(stylusLabel).width + 10;
     const tagH = 14;
     const tagX = Math.max(
       BLUEPRINT_PANEL.x + 10,
@@ -1663,10 +1667,9 @@
     ctx.lineWidth = 1;
     ctx.strokeRect(tagX, tagY, tagW, tagH);
     ctx.fillStyle = "#e6f4f8";
-    ctx.font = "bold 9px 'Segoe UI', sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText("STYLUS", tagX + tagW * 0.5, tagY + tagH * 0.5);
+    ctx.fillText(stylusLabel, tagX + tagW * 0.5, tagY + tagH * 0.5);
 
     // Mechanical info readout inside blueprint panel bottom
     ctx.fillStyle = "#102438";
@@ -1833,7 +1836,7 @@
       const isReady = !isOpen && state.completedCount === level.points.length - 1;
 
       if (isOpen) {
-        // Unlocked & open hatch passage
+        // Unlocked & open hatch passage (retracted leaves + double exit chevrons)
         ctx.fillStyle = "rgba(94, 234, 212, 0.22)";
         ctx.fillRect(hx - 8, hy - 8, h.w + 16, h.h + 16);
 
@@ -1842,7 +1845,7 @@
         ctx.fillRect(hx, hy, h.w, h.h);
 
         // Retracted upper and lower door leaves
-        const leafH = 11;
+        const leafH = 10;
         ctx.fillStyle = "#164d4b";
         ctx.fillRect(hx + 2, hy + 2, h.w - 4, leafH);
         ctx.fillRect(hx + 2, hy + h.h - leafH - 2, h.w - 4, leafH);
@@ -1852,20 +1855,22 @@
         ctx.lineWidth = 2.4;
         ctx.strokeRect(hx, hy, h.w, h.h);
 
-        ctx.strokeStyle = "rgba(183, 255, 242, 0.7)";
-        ctx.lineWidth = 1.5;
+        // Double exit chevron arrows (clear open-passage shape)
+        ctx.strokeStyle = "#b7fff2";
+        ctx.lineWidth = 1.8;
         ctx.beginPath();
-        ctx.moveTo(hx + 8, hy + h.h * 0.5);
-        ctx.lineTo(hx + h.w - 8, hy + h.h * 0.5);
-        ctx.moveTo(hx + h.w - 13, hy + h.h * 0.5 - 5);
-        ctx.lineTo(hx + h.w - 7, hy + h.h * 0.5);
-        ctx.lineTo(hx + h.w - 13, hy + h.h * 0.5 + 5);
+        ctx.moveTo(hx + 8, hy + h.h * 0.5 - 5);
+        ctx.lineTo(hx + 14, hy + h.h * 0.5);
+        ctx.lineTo(hx + 8, hy + h.h * 0.5 + 5);
+        ctx.moveTo(hx + 16, hy + h.h * 0.5 - 5);
+        ctx.lineTo(hx + 22, hy + h.h * 0.5);
+        ctx.lineTo(hx + 16, hy + h.h * 0.5 + 5);
         ctx.stroke();
 
         // Solid open lamp
         ctx.fillStyle = "#5eead4";
         ctx.beginPath();
-        ctx.arc(hx + h.w * 0.5, hy + 7.5, 4, 0, Math.PI * 2);
+        ctx.arc(hx + h.w * 0.5, hy + 7, 3.8, 0, Math.PI * 2);
         ctx.fill();
 
         ctx.fillStyle = "#b7fff2";
@@ -1874,12 +1879,21 @@
         ctx.textBaseline = "bottom";
         ctx.fillText("HATCH OPEN", Math.min(hx + h.w, WALL_PANEL.x + WALL_PANEL.w - 6), hy - 3);
       } else {
-        // Locked hatch (brightens when on the final trace point)
+        // Locked hatch (padlock bar shape when locked; dashed ready halo when 1 point left)
         const glowAlpha = isReady
           ? (reducedMotion ? 0.24 : 0.18 + Math.sin(state.time * 4.5) * 0.08)
           : 0.12;
         ctx.fillStyle = "rgba(242, 169, 59, " + glowAlpha.toFixed(2) + ")";
         ctx.fillRect(hx - 6, hy - 6, h.w + 12, h.h + 12);
+
+        if (isReady) {
+          ctx.save();
+          ctx.setLineDash([4, 3]);
+          ctx.strokeStyle = "#ffd166";
+          ctx.lineWidth = 1.6;
+          ctx.strokeRect(hx - 5, hy - 5, h.w + 10, h.h + 10);
+          ctx.restore();
+        }
 
         // Hatch door frame
         ctx.fillStyle = isReady ? "#213647" : "#162d40";
@@ -1888,7 +1902,7 @@
         ctx.lineWidth = isReady ? 2.5 : 2;
         ctx.strokeRect(hx, hy, h.w, h.h);
 
-        // Closed door seam and locking wheel
+        // Closed door seam + cross-bar lock symbol when locked vs unlock ring when ready
         ctx.strokeStyle = isReady ? "#93f5e4" : "#4ec5d4";
         ctx.lineWidth = 1.5;
         ctx.beginPath();
@@ -1896,9 +1910,22 @@
         ctx.lineTo(hx + h.w - 4, hy + h.h * 0.5);
         ctx.stroke();
 
-        ctx.beginPath();
-        ctx.arc(hx + h.w * 0.5, hy + h.h * 0.5, 6, 0, Math.PI * 2);
-        ctx.stroke();
+        if (isReady) {
+          ctx.beginPath();
+          ctx.arc(hx + h.w * 0.5, hy + h.h * 0.5, 6.5, 0, Math.PI * 2);
+          ctx.stroke();
+        } else {
+          // Crossed lock bar across seam
+          ctx.strokeStyle = "#f2a93b";
+          ctx.lineWidth = 2;
+          ctx.strokeRect(hx + h.w * 0.5 - 5, hy + h.h * 0.5 - 5, 10, 10);
+          ctx.beginPath();
+          ctx.moveTo(hx + h.w * 0.5 - 3, hy + h.h * 0.5 - 3);
+          ctx.lineTo(hx + h.w * 0.5 + 3, hy + h.h * 0.5 + 3);
+          ctx.moveTo(hx + h.w * 0.5 + 3, hy + h.h * 0.5 - 3);
+          ctx.lineTo(hx + h.w * 0.5 - 3, hy + h.h * 0.5 + 3);
+          ctx.stroke();
+        }
 
         // Amber indicator lamp at top of hatch
         const lampPulse = reducedMotion ? 0.85 : 0.65 + Math.sin(state.time * 4) * 0.25;
@@ -1956,9 +1983,19 @@
       }
       ctx.restore();
 
-      // Highlight the entry edge where the sweep will enter
+      // Highlight the entry edge where the sweep will enter + direction markers
       ctx.fillStyle = "rgba(242, 169, 59, 0.72)";
-      ctx.fillRect(wallInnerX, snap.lane.direction > 0 ? entryY : entryY - 4, wallInnerW, 4);
+      const entryBarY = snap.lane.direction > 0 ? entryY : entryY - 4;
+      ctx.fillRect(wallInnerX, entryBarY, wallInnerW, 4);
+
+      const arrow = snap.lane.direction > 0 ? "▼" : "▲";
+      ctx.fillStyle = "#ffd685";
+      ctx.font = "bold 11px 'Segoe UI', sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = snap.lane.direction > 0 ? "top" : "bottom";
+      const markerY = snap.lane.direction > 0 ? entryY + 5 : entryY - 5;
+      ctx.fillText(arrow, wallInnerX + 26, markerY);
+      ctx.fillText(arrow, wallInnerX + wallInnerW - 26, markerY);
 
       // Dashed preview frame
       ctx.save();
@@ -1969,7 +2006,6 @@
       ctx.restore();
 
       // Clear telegraph label with countdown fill bar
-      const arrow = snap.lane.direction > 0 ? "▼" : "▲";
       const boxW = 340;
       const boxH = 26;
       const boxX = WALL_PIVOT.x - boxW * 0.5;
@@ -2023,6 +2059,23 @@
 
       ctx.fillStyle = grad;
       ctx.fillRect(wallInnerX, bandTop, wallInnerW, bandH);
+
+      // Crosshatch hazard texture inside active band (distinct from diagonal telegraph stripes)
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(wallInnerX, bandTop, wallInnerW, bandH);
+      ctx.clip();
+      ctx.strokeStyle = "rgba(255, 224, 214, 0.22)";
+      ctx.lineWidth = 2;
+      for (let x = wallInnerX - bandH; x < wallInnerX + wallInnerW + bandH; x += 28) {
+        ctx.beginPath();
+        ctx.moveTo(x, bandTop);
+        ctx.lineTo(x + bandH, bandTop + bandH);
+        ctx.moveTo(x + bandH, bandTop);
+        ctx.lineTo(x, bandTop + bandH);
+        ctx.stroke();
+      }
+      ctx.restore();
 
       // Trailing edge + bright leading sweep edge
       ctx.strokeStyle = "rgba(255, 157, 143, 0.65)";
@@ -2343,21 +2396,32 @@
     drawPantographArm(WALL_PIVOT, state.wallTip, true);
     drawPivotPin(WALL_PIVOT, 8, "WALL PIVOT");
 
-    // Projected Wall Tip (visually distinct projection head + outer dashed ring + tag)
+      // Projected Wall Tip (square grip collar in Brake vs dashed glide ring in Coast)
     const tipColor = state.frictionMode === "zero" ? "#ffd166" : "#6ff7ff";
     ctx.fillStyle = state.frictionMode === "zero" ? "rgba(255, 209, 102, 0.2)" : "rgba(111, 247, 255, 0.2)";
     ctx.beginPath();
     ctx.arc(state.wallTip.x, state.wallTip.y, WALL_TIP_RADIUS + 8, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.save();
-    ctx.setLineDash([4, 3]);
-    ctx.strokeStyle = tipColor;
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.arc(state.wallTip.x, state.wallTip.y, WALL_TIP_RADIUS + 5, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.restore();
+    if (state.frictionMode === "high") {
+      ctx.strokeStyle = "#b6ebf5";
+      ctx.lineWidth = 1.8;
+      ctx.strokeRect(
+        state.wallTip.x - (WALL_TIP_RADIUS + 5),
+        state.wallTip.y - (WALL_TIP_RADIUS + 5),
+        (WALL_TIP_RADIUS + 5) * 2,
+        (WALL_TIP_RADIUS + 5) * 2
+      );
+    } else {
+      ctx.save();
+      ctx.setLineDash([4, 3]);
+      ctx.strokeStyle = tipColor;
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.arc(state.wallTip.x, state.wallTip.y, WALL_TIP_RADIUS + 6, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
 
     ctx.fillStyle = "#0b2436";
     ctx.beginPath();
@@ -2373,7 +2437,7 @@
     ctx.fill();
 
     // Concise projection label clamped inside wall panel interior
-    const tipLabel = "WALL TIP · " + state.scale + "×";
+    const tipLabel = "WALL TIP · " + state.scale + "× · " + (state.frictionMode === "high" ? "BRK" : "CST");
     ctx.font = "bold 9px 'Segoe UI', sans-serif";
     const tipTagW = ctx.measureText(tipLabel).width + 10;
     const tipTagH = 14;

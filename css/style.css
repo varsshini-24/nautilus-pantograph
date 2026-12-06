@@ -150,13 +150,14 @@ body {
 
 .hazard-badge.is-telegraph {
   background: #3b280e;
-  border-color: var(--amber-warn);
+  border: 2px dashed var(--amber-warn);
   color: #ffd685;
 }
 
 .hazard-badge.is-active {
   background: #471616;
-  border-color: var(--danger-red);
+  border: 2px solid var(--danger-red);
+  box-shadow: inset 0 0 0 1px #ffb4ab;
   color: #ffb4ab;
 }
 
@@ -228,13 +229,13 @@ button:focus-visible {
 
 .friction-btn.friction-high {
   background: #173d4a;
-  border-color: #4ec5d4;
+  border: 2px solid #4ec5d4;
   color: #d7f7fc;
 }
 
 .friction-btn.friction-zero {
   background: #3d2c12;
-  border-color: var(--amber-warn);
+  border: 2px dashed var(--amber-warn);
   color: #ffe0a3;
 }
 
