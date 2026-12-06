@@ -280,23 +280,21 @@ button:focus-visible {
   touch-action: none;
 }
 
-/* Contextual Hint Banner */
+/* Contextual Hint Banner (above stage, never covering the canvas) */
 .hint-banner {
-  position: absolute;
-  left: 50%;
-  bottom: 12px;
-  transform: translateX(-50%);
-  max-width: calc(100% - 36px);
-  padding: 7px 14px;
-  background: rgba(10, 26, 42, 0.92);
-  border: 1px solid var(--teal-accent);
+  align-self: center;
+  max-width: 100%;
+  padding: 6px 14px;
+  background-color: #0b1b2c;
+  border: 1px solid #2c6577;
+  border-left: 3px solid var(--teal-accent);
   border-radius: 5px;
   color: var(--blueprint-pale);
-  font-size: 0.9rem;
+  font-size: 0.89rem;
   font-weight: 500;
+  line-height: 1.3;
   text-align: center;
-  pointer-events: none;
-  z-index: 4;
+  flex-shrink: 0;
 }
 
 /* Overlays */

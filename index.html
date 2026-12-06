@@ -39,13 +39,13 @@
       </div>
     </header>
 
+    <!-- Relevant tutorial hint bar (placed above stage so it never covers the canvas) -->
+    <div id="hint-banner" class="hint-banner hidden" role="status" aria-live="polite"></div>
+
     <!-- Main Stage: Canvas + Overlays -->
     <main class="stage-container">
       <div class="canvas-frame">
         <canvas id="game-canvas" width="1100" height="580" aria-label="Nautilus Pantograph game canvas"></canvas>
-
-        <!-- Relevant tutorial hint bar (overlaid cleanly inside top-center of stage) -->
-        <div id="hint-banner" class="hint-banner hidden" role="status" aria-live="polite"></div>
 
         <!-- Main Menu Overlay -->
         <section id="overlay-menu" class="overlay-panel menu-overlay" aria-labelledby="menu-title">

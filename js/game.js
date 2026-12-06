@@ -93,6 +93,7 @@
     feedback: null, // { text, tone, timer }
     bumpCooldown: 0,
     scalePulse: 0,
+    lastHintText: "",
     time: 0,
     keys: new Set(),
     pointer: {
@@ -170,6 +171,7 @@
 
     if (nextScreen !== "playing") {
       hintBanner.classList.add("hidden");
+      state.lastHintText = "";
       state.keys.clear();
       state.pointer.down = false;
       state.pointer.clickTarget = null;
@@ -304,9 +306,13 @@
     if (state.screen === "playing" && typeof level.getHint === "function") {
       const hintText = level.getHint(state);
       if (hintText) {
-        hintBanner.textContent = hintText;
+        if (hintText !== state.lastHintText) {
+          hintBanner.textContent = hintText;
+          state.lastHintText = hintText;
+        }
         hintBanner.classList.remove("hidden");
       } else {
+        state.lastHintText = "";
         hintBanner.classList.add("hidden");
       }
     }

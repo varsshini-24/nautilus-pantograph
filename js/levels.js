@@ -27,21 +27,21 @@ window.NAUTILUS_LEVELS = [
     hazard: null,
     getHint: function (state) {
       if (state.completedCount === 0) {
-        return "Move the blueprint stylus (WASD / Arrows / Click-Drag) to reach Point 1.";
+        return "Move the blueprint stylus with WASD, Arrows, or click-drag to reach Point 1.";
       }
       if (state.completedCount === 1) {
-        return "Guide the tip to Point 2. Press Space anytime to test Zero Friction coasting.";
+        return "Steer across to Point 2.";
       }
       if (state.completedCount === 2) {
         if (state.scale < 3) {
-          return "Point 3 is beyond 2× reach! Press E (or +) to scale up to 3×.";
+          return "Point 3 is out of reach — press E or click + to scale up to 3×.";
         }
-        return "Great — at 3× scale, guide the wall tip over to Point 3.";
+        return "Scale is ready — guide the wall tip to Point 3.";
       }
       if (state.scale < 3) {
-        return "Press E (or +) to scale up so you can reach Point 4.";
+        return "Press E or click + to reach Point 4.";
       }
-      return "Keep 3× scale and trace down to Point 4 to finish calibration.";
+      return "Trace down to Point 4 to finish.";
     }
   },
   {
@@ -73,26 +73,29 @@ window.NAUTILUS_LEVELS = [
       }
       if (state.completedCount === 1) {
         if (state.frictionMode === "high") {
-          return "Wide stretch ahead: press Space for ZERO friction and coast across to Point 2.";
+          return "Open channel ahead — press Space or the Friction button to Coast to Point 2.";
         }
-        return "Coasting in ZERO friction! Glide smoothly across the top channel to Point 2.";
+        return "Coast across the open channel to Point 2.";
       }
       if (state.completedCount === 2) {
         if (state.frictionMode === "zero") {
-          return "Narrow corner at Point 3! Press Space for HIGH friction to brake cleanly.";
+          return "Tight turn ahead — press Space or the Friction button for Brake at Point 3.";
         }
-        return "HIGH friction active — make the tight corner down to Point 3.";
+        return "Brake is active — make the tight turn down to Point 3.";
       }
       if (state.completedCount === 3) {
-        return "Drop down to Point 4 outside the narrow ballast passage.";
+        return "Drop down to Point 4 outside the narrow passage.";
       }
       if (state.completedCount === 4) {
         if (state.scale > 2) {
-          return "Tight passage ahead! Press Q (or -) to scale down to 2× for finer steering.";
+          return "Narrow passage ahead — press Q or click - to drop to 2×.";
         }
-        return "At 2× precision scale, thread through the narrow passage to Point 5.";
+        return "At 2× scale, steer cleanly through the passage to Point 5.";
       }
-      return "Continue left through the passage to Point 6 to seal the line.";
+      if (state.scale > 2) {
+        return "Press Q or click - for 2× precision to reach Point 6.";
+      }
+      return "Follow the passage left to Point 6.";
     }
   },
   {
@@ -137,28 +140,59 @@ window.NAUTILUS_LEVELS = [
       ]
     },
     getHint: function (state) {
+      const snap = state.hazardSnapshot;
+      const isUpper = snap && snap.lane.direction > 0;
+      const isLower = snap && snap.lane.direction < 0;
+
       if (state.completedCount === 0) {
-        return "Use 2× precision scale to steer up the narrow slot to Point 1.";
+        if (snap && snap.phase === "telegraph") {
+          return "Striped bands mark the next sweep path (safe now). Steer up the slot to Point 1.";
+        }
+        return "Steer up the narrow slot to Point 1.";
       }
       if (state.completedCount === 1) {
-        return "Clear the slot to Point 2. Striped bands warn before a pressure sweep begins.";
+        if (isUpper && snap.phase === "active") {
+          return "Wait in the lower slot until the upper sweep finishes.";
+        }
+        if (isUpper && snap.phase === "telegraph") {
+          return "Upper sweep warning — move up to Point 2 now or wait below the slot.";
+        }
+        return "Upper zone is clear — move up out of the slot to Point 2.";
       }
       if (state.completedCount === 2) {
         if (state.scale < 3) {
-          return "Point 3 is out of 2× reach — press E to scale up and cross when the upper band clears.";
+          return "Point 3 needs more reach — press E or click + to scale up to 3×.";
         }
-        return "Cross the upper span to Point 3 (Space toggles coasting). Watch for striped warnings.";
+        if (isUpper && snap.phase === "active") {
+          return "Wait below the upper band until the sweep passes.";
+        }
+        if (isUpper && snap.phase === "telegraph") {
+          return "Striped upper warning is safe for now — move to Point 3 or drop below center.";
+        }
+        return "Upper zone is clear — move across to Point 3.";
       }
       if (state.completedCount === 3) {
         if (state.scale < 4) {
-          return "Point 4 requires maximum reach! Press E to scale up to 4×.";
+          return "Point 4 requires maximum reach — press E or click + to scale to 4×.";
         }
-        return "At 4× scale, reach Point 4 on the far right bulkhead.";
+        if (isUpper && snap.phase === "active") {
+          return "Wait below the upper sweep, then head to Point 4.";
+        }
+        return "Upper zone is clear — trace to Point 4 on the far right.";
       }
       if (state.completedCount === 4) {
-        return "Drop to Point 5 once the lower pressure band sweeps clear.";
+        if (isLower && snap.phase === "active") {
+          return "Wait in the upper half until the lower sweep passes.";
+        }
+        if (isLower && snap.phase === "telegraph") {
+          return "Lower band warning — stay above center or drop quickly to Point 5.";
+        }
+        return "Lower zone is clear — drop down to Point 5.";
       }
-      return "Trace left to Point 6 to finish the station hull repair!";
+      if (isLower && snap.phase === "active") {
+        return "Wait above the lower band until it clears, then finish at Point 6.";
+      }
+      return "Lower zone is clear — trace left to Point 6.";
     }
   },
   {
@@ -212,28 +246,68 @@ window.NAUTILUS_LEVELS = [
       ]
     },
     getHint: function (state) {
+      const snap = state.hazardSnapshot;
+      const isUpper = snap && snap.lane.direction > 0;
+      const isLower = snap && snap.lane.direction < 0;
+
       if (state.completedCount < 2) {
-        return "Stay at 2× and use Brake for the tight turn.";
-      }
-      if (state.completedCount < 4) {
-        if (state.frictionMode === "high") {
-          return "Wide corridor ahead: press Space to coast in Zero Friction, or keep Brake if you prefer.";
+        if (state.scale > 2) {
+          return "Press Q or click - to return to 2× for the tight turn.";
         }
-        return "Coasting across the wide corridor to Point " + (state.completedCount + 1) + ".";
+        if (state.frictionMode === "zero") {
+          return "Press Space or Friction for Brake through the tight turn.";
+        }
+        if (state.completedCount === 0 && snap && snap.phase === "telegraph") {
+          return "Striped bands preview safe before sweeping. Stay at 2× with Brake to reach Point 1.";
+        }
+        return "Stay at 2× with Brake and round the tight turn to Point " + (state.completedCount + 1) + ".";
+      }
+      if (state.completedCount === 2) {
+        if (isUpper && snap.phase === "active") {
+          return "Wait in the vertical slot until the upper sweep finishes.";
+        }
+        if (isUpper && snap.phase === "telegraph") {
+          return "Striped upper warning is safe for now — move up to Point 3 or wait in the slot.";
+        }
+        return "Upper corridor is clear — move up to Point 3.";
+      }
+      if (state.completedCount === 3) {
+        if (isUpper && snap.phase === "active") {
+          return "Wait below the upper band until it clears.";
+        }
+        if (state.frictionMode === "high") {
+          return "Open corridor clear — press Space or Friction to Coast across to Point 4 (or Brake).";
+        }
+        return "Upper corridor is clear — coast across to Point 4.";
       }
       if (state.completedCount === 4) {
         if (state.scale < 3) {
-          return "Outer targets ahead! Press E to scale up to 3× and watch the striped warning.";
+          return "Point 5 needs more reach — press E or click + to scale up to 3×.";
         }
-        return "Reach Point 5 when the upper band clears; use the center Safe Bay between sweeps.";
+        if (isUpper && snap.phase === "active") {
+          return "Wait in the center Safe Bay until the upper sweep passes.";
+        }
+        if (isUpper && snap.phase === "telegraph") {
+          return "Upper band warning — grab Point 5 now or wait in the Safe Bay.";
+        }
+        return "Upper zone is clear — move to Point 5.";
       }
       if (state.completedCount === 5) {
-        return "Wait in the Safe Bay if needed, then drop to Point 6 after the lower sweep passes.";
+        if (isLower && snap.phase === "active") {
+          return "Wait in the center Safe Bay until the lower sweep passes.";
+        }
+        if (isLower && snap.phase === "telegraph") {
+          return "Lower band warning — wait in the Safe Bay before dropping to Point 6.";
+        }
+        return "Lower zone is clear — drop down to Point 6.";
       }
       if (state.scale < 4) {
-        return "Final hatch seam! Press E to reach 4× scale for Point 7.";
+        return "Final point needs maximum reach — press E or click + to scale to 4×.";
       }
-      return "Guide the tip to Point 7 beside the amber-lit hatch to seal Vent Lock!";
+      if (isLower && snap.phase === "active") {
+        return "Wait in the Safe Bay until the lower sweep clears, then seal Point 7.";
+      }
+      return "Lower zone is clear — trace to Point 7 beside the amber hatch.";
     }
   }
 ];
