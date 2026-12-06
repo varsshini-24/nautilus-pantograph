@@ -1,0 +1,1524 @@
+(function () {
+  "use strict";
+
+  // Canvas & panel geometry
+  const CANVAS_W = 1100;
+  const CANVAS_H = 580;
+
+  const BLUEPRINT_PANEL = { x: 22, y: 22, w: 308, h: 536 };
+  const BLUEPRINT_PIVOT = { x: 176, y: 290 };
+  const BLUEPRINT_HALF_W = 82;
+  const BLUEPRINT_HALF_H = 62;
+
+  const WALL_PANEL = { x: 374, y: 22, w: 704, h: 536 };
+  const WALL_PIVOT = { x: 726, y: 290 };
+
+  // Gameplay constants
+  const SCALES = [2, 3, 4];
+  const STYLUS_RADIUS = 7;
+  const WALL_TIP_RADIUS = 10;
+  const POINT_HIT_RADIUS = 24;
+  const MAX_STYLUS_SPEED = 115; // px/s in blueprint space
+
+  // DOM references
+  const canvas = document.getElementById("game-canvas");
+  const ctx = canvas.getContext("2d");
+
+  const hudBar = document.getElementById("game-hud");
+  const controlFooter = document.getElementById("control-footer");
+  const hintBanner = document.getElementById("hint-banner");
+
+  const hudLevelName = document.getElementById("hud-level-name");
+  const hudProgress = document.getElementById("hud-progress");
+  const hudScaleValue = document.getElementById("hud-scale-value");
+  const hudHazardStatus = document.getElementById("hud-hazard-status");
+
+  const btnScaleDown = document.getElementById("btn-scale-down");
+  const btnScaleUp = document.getElementById("btn-scale-up");
+  const btnFrictionToggle = document.getElementById("btn-friction-toggle");
+  const btnRetryHud = document.getElementById("btn-retry-hud");
+  const btnMenuHud = document.getElementById("btn-menu-hud");
+
+  const overlayMenu = document.getElementById("overlay-menu");
+  const overlayLevels = document.getElementById("overlay-levels");
+  const overlayControls = document.getElementById("overlay-controls");
+  const overlayComplete = document.getElementById("overlay-complete");
+  const overlayFail = document.getElementById("overlay-fail");
+  const overlayCampaign = document.getElementById("overlay-campaign");
+
+  const levelListEl = document.getElementById("level-list");
+  const completeSummaryEl = document.getElementById("complete-summary");
+  const campaignSummaryEl = document.getElementById("campaign-summary");
+
+  // Buttons inside overlays
+  const btnPlay = document.getElementById("btn-play");
+  const btnLevelSelect = document.getElementById("btn-level-select");
+  const btnControls = document.getElementById("btn-controls");
+  const btnLevelsBack = document.getElementById("btn-levels-back");
+  const btnControlsBack = document.getElementById("btn-controls-back");
+  const btnNextLevel = document.getElementById("btn-next-level");
+  const btnCompleteRetry = document.getElementById("btn-complete-retry");
+  const btnCompleteMenu = document.getElementById("btn-complete-menu");
+  const btnFailRetry = document.getElementById("btn-fail-retry");
+  const btnFailMenu = document.getElementById("btn-fail-menu");
+  const btnCampaignReplay = document.getElementById("btn-campaign-replay");
+  const btnCampaignLevels = document.getElementById("btn-campaign-levels");
+  const btnCampaignMenu = document.getElementById("btn-campaign-menu");
+
+  // Ambient rising bubbles on the abyssal wall
+  const bubbles = Array.from({ length: 16 }, function (_, i) {
+    return {
+      x: WALL_PANEL.x + 30 + ((i * 43) % (WALL_PANEL.w - 60)),
+      y: WALL_PANEL.y + 30 + ((i * 71) % (WALL_PANEL.h - 60)),
+      r: 2 + (i % 4) * 1.4,
+      speed: 14 + (i % 5) * 4,
+      phase: i * 0.9
+    };
+  });
+
+  // Mutable game state
+  const state = {
+    screen: "menu", // 'menu' | 'levels' | 'controls' | 'playing' | 'complete' | 'fail' | 'campaign'
+    levelIndex: 0,
+    scale: 2,
+    frictionMode: "high", // 'high' | 'zero'
+    stylus: { x: BLUEPRINT_PIVOT.x, y: BLUEPRINT_PIVOT.y },
+    velocity: { x: 0, y: 0 },
+    wallTip: { x: WALL_PIVOT.x, y: WALL_PIVOT.y },
+    prevWallTip: { x: WALL_PIVOT.x, y: WALL_PIVOT.y },
+    completedCount: 0,
+    hazardTimer: 0,
+    hazardSnapshot: null,
+    feedback: null, // { text, tone, timer }
+    bumpCooldown: 0,
+    scalePulse: 0,
+    time: 0,
+    keys: new Set(),
+    pointer: {
+      down: false,
+      x: BLUEPRINT_PIVOT.x,
+      y: BLUEPRINT_PIVOT.y,
+      clickTarget: null,
+      dragDistance: 0,
+      downStart: null
+    }
+  };
+
+  /**
+   * Core pantograph formula:
+   * wall tip = wall pivot + (stylus position - blueprint pivot) * scale
+   */
+  function computeWallTip(stylusPos, scale) {
+    return {
+      x: WALL_PIVOT.x + (stylusPos.x - BLUEPRINT_PIVOT.x) * scale,
+      y: WALL_PIVOT.y + (stylusPos.y - BLUEPRINT_PIVOT.y) * scale
+    };
+  }
+
+  /**
+   * Inverse pantograph mapping used when a bulkhead obstacle blocks the wall tip,
+   * keeping the stylus and wall tip mechanically synchronized.
+   */
+  function wallTipToStylus(wallPos, scale) {
+    return {
+      x: BLUEPRINT_PIVOT.x + (wallPos.x - WALL_PIVOT.x) / scale,
+      y: BLUEPRINT_PIVOT.y + (wallPos.y - WALL_PIVOT.y) / scale
+    };
+  }
+
+  function clampStylusToBounds(pos) {
+    const minX = BLUEPRINT_PIVOT.x - BLUEPRINT_HALF_W;
+    const maxX = BLUEPRINT_PIVOT.x + BLUEPRINT_HALF_W;
+    const minY = BLUEPRINT_PIVOT.y - BLUEPRINT_HALF_H;
+    const maxY = BLUEPRINT_PIVOT.y + BLUEPRINT_HALF_H;
+    return {
+      x: Math.max(minX, Math.min(maxX, pos.x)),
+      y: Math.max(minY, Math.min(maxY, pos.y))
+    };
+  }
+
+  function getCurrentLevel() {
+    return window.NAUTILUS_LEVELS[state.levelIndex];
+  }
+
+  function showFeedback(text, tone) {
+    state.feedback = {
+      text: text,
+      tone: tone || "info", // 'info' | 'success' | 'warn' | 'danger'
+      timer: 1.5
+    };
+  }
+
+  function setScreen(nextScreen) {
+    state.screen = nextScreen;
+    overlayMenu.classList.toggle("hidden", nextScreen !== "menu");
+    overlayLevels.classList.toggle("hidden", nextScreen !== "levels");
+    overlayControls.classList.toggle("hidden", nextScreen !== "controls");
+    overlayComplete.classList.toggle("hidden", nextScreen !== "complete");
+    overlayFail.classList.toggle("hidden", nextScreen !== "fail");
+    overlayCampaign.classList.toggle("hidden", nextScreen !== "campaign");
+
+    const inStage =
+      nextScreen === "playing" ||
+      nextScreen === "complete" ||
+      nextScreen === "fail" ||
+      nextScreen === "campaign";
+    hudBar.classList.toggle("hidden", !inStage);
+    controlFooter.classList.toggle("hidden", !inStage);
+
+    if (nextScreen !== "playing") {
+      hintBanner.classList.add("hidden");
+      state.keys.clear();
+      state.pointer.down = false;
+      state.pointer.clickTarget = null;
+    }
+
+    // Move keyboard focus to primary action when opening overlays
+    if (nextScreen === "complete") {
+      btnNextLevel.focus();
+    } else if (nextScreen === "fail") {
+      btnFailRetry.focus();
+    } else if (nextScreen === "campaign") {
+      btnCampaignReplay.focus();
+    } else if (nextScreen === "levels") {
+      const firstBtn = levelListEl.querySelector("button");
+      if (firstBtn) firstBtn.focus();
+    } else if (nextScreen === "controls") {
+      btnControlsBack.focus();
+    } else if (nextScreen === "menu") {
+      btnPlay.focus();
+    }
+  }
+
+  function loadLevel(index) {
+    state.levelIndex = index;
+    const level = getCurrentLevel();
+
+    state.scale = level.startScale;
+    state.frictionMode = level.startFriction;
+    state.completedCount = 0;
+    state.stylus = clampStylusToBounds({
+      x: BLUEPRINT_PIVOT.x + level.startStylus.x,
+      y: BLUEPRINT_PIVOT.y + level.startStylus.y
+    });
+    state.velocity = { x: 0, y: 0 };
+    state.wallTip = computeWallTip(state.stylus, state.scale);
+    state.prevWallTip = { x: state.wallTip.x, y: state.wallTip.y };
+
+    state.hazardTimer = 0;
+    state.hazardSnapshot = evaluateHazard(level, 0);
+    state.feedback = null;
+    state.bumpCooldown = 0;
+    state.scalePulse = 0;
+    state.keys.clear();
+    state.pointer.down = false;
+    state.pointer.clickTarget = null;
+
+    setScreen("playing");
+    syncHud();
+  }
+
+  function setScale(delta) {
+    if (state.screen !== "playing") return;
+    const idx = SCALES.indexOf(state.scale);
+    const nextIdx = Math.max(0, Math.min(SCALES.length - 1, idx + delta));
+    if (nextIdx === idx) return;
+
+    const prevTip = { x: state.wallTip.x, y: state.wallTip.y };
+    state.scale = SCALES[nextIdx];
+    state.scalePulse = 0.45;
+    state.wallTip = computeWallTip(state.stylus, state.scale);
+
+    // Ensure scaling doesn't trap the tip inside a solid bulkhead
+    resolveObstacleCollisions(getCurrentLevel());
+    checkPointSweeps(prevTip, state.wallTip);
+    checkHazardTouch(prevTip, state.wallTip);
+    showFeedback("Scale set to " + state.scale + "×", "info");
+    syncHud();
+  }
+
+  function toggleFriction() {
+    if (state.screen !== "playing") return;
+    state.frictionMode = state.frictionMode === "high" ? "zero" : "high";
+    showFeedback(
+      state.frictionMode === "high" ? "HIGH Friction (Brake)" : "ZERO Friction (Coast)",
+      state.frictionMode === "high" ? "info" : "warn"
+    );
+    syncHud();
+  }
+
+  function syncHud() {
+    const level = getCurrentLevel();
+    hudLevelName.textContent = level.id + ". " + level.name;
+    hudProgress.textContent = "Trace: " + state.completedCount + " / " + level.points.length;
+
+    hudScaleValue.textContent = state.scale + "×";
+    btnScaleDown.disabled = state.scale <= SCALES[0];
+    btnScaleUp.disabled = state.scale >= SCALES[SCALES.length - 1];
+
+    const isHigh = state.frictionMode === "high";
+    btnFrictionToggle.textContent = isHigh ? "Friction: HIGH (Brake)" : "Friction: ZERO (Coast)";
+    btnFrictionToggle.classList.toggle("friction-high", isHigh);
+    btnFrictionToggle.classList.toggle("friction-zero", !isHigh);
+
+    if (level.hazard && state.hazardSnapshot) {
+      hudHazardStatus.classList.remove("hidden", "is-telegraph", "is-active");
+      if (state.hazardSnapshot.phase === "telegraph") {
+        hudHazardStatus.textContent = "Pressure: Warning " + state.hazardSnapshot.remaining.toFixed(1) + "s";
+        hudHazardStatus.classList.add("is-telegraph");
+      } else if (state.hazardSnapshot.phase === "active") {
+        hudHazardStatus.textContent = "Pressure: ACTIVE";
+        hudHazardStatus.classList.add("is-active");
+      } else {
+        hudHazardStatus.textContent = "Pressure: Clear";
+      }
+    } else {
+      hudHazardStatus.classList.add("hidden");
+    }
+
+    if (state.screen === "playing" && typeof level.getHint === "function") {
+      const hintText = level.getHint(state);
+      if (hintText) {
+        hintBanner.textContent = hintText;
+        hintBanner.classList.remove("hidden");
+      } else {
+        hintBanner.classList.add("hidden");
+      }
+    }
+  }
+
+  // Geometry helpers
+  function distancePointToSegment(p, a, b) {
+    const abx = b.x - a.x;
+    const aby = b.y - a.y;
+    const lenSq = abx * abx + aby * aby;
+    if (lenSq === 0) {
+      return Math.hypot(p.x - a.x, p.y - a.y);
+    }
+    const t = Math.max(0, Math.min(1, ((p.x - a.x) * abx + (p.y - a.y) * aby) / lenSq));
+    const projX = a.x + t * abx;
+    const projY = a.y + t * aby;
+    return Math.hypot(p.x - projX, p.y - projY);
+  }
+
+  function resolveObstacleCollisions(level) {
+    if (!level.obstacles || level.obstacles.length === 0) return;
+
+    let collided = false;
+    for (let i = 0; i < level.obstacles.length; i++) {
+      const obs = level.obstacles[i];
+      const rx = WALL_PIVOT.x + obs.x;
+      const ry = WALL_PIVOT.y + obs.y;
+      const rw = obs.w;
+      const rh = obs.h;
+
+      const closestX = Math.max(rx, Math.min(state.wallTip.x, rx + rw));
+      const closestY = Math.max(ry, Math.min(state.wallTip.y, ry + rh));
+      const dx = state.wallTip.x - closestX;
+      const dy = state.wallTip.y - closestY;
+      const distSq = dx * dx + dy * dy;
+
+      if (distSq < WALL_TIP_RADIUS * WALL_TIP_RADIUS) {
+        collided = true;
+        if (distSq > 0.0001) {
+          const dist = Math.sqrt(distSq);
+          const nx = dx / dist;
+          const ny = dy / dist;
+          const push = WALL_TIP_RADIUS - dist;
+          state.wallTip.x += nx * push;
+          state.wallTip.y += ny * push;
+
+          // Cancel inward velocity component along collision normal
+          const vn = state.velocity.x * nx + state.velocity.y * ny;
+          if (vn < 0) {
+            state.velocity.x -= vn * nx;
+            state.velocity.y -= vn * ny;
+          }
+        } else {
+          // Center is inside rectangle: push out via nearest edge
+          const leftPen = state.wallTip.x - rx;
+          const rightPen = rx + rw - state.wallTip.x;
+          const topPen = state.wallTip.y - ry;
+          const bottomPen = ry + rh - state.wallTip.y;
+          const minPen = Math.min(leftPen, rightPen, topPen, bottomPen);
+          if (minPen === leftPen) {
+            state.wallTip.x = rx - WALL_TIP_RADIUS;
+            state.velocity.x = Math.min(0, state.velocity.x);
+          } else if (minPen === rightPen) {
+            state.wallTip.x = rx + rw + WALL_TIP_RADIUS;
+            state.velocity.x = Math.max(0, state.velocity.x);
+          } else if (minPen === topPen) {
+            state.wallTip.y = ry - WALL_TIP_RADIUS;
+            state.velocity.y = Math.min(0, state.velocity.y);
+          } else {
+            state.wallTip.y = ry + rh + WALL_TIP_RADIUS;
+            state.velocity.y = Math.max(0, state.velocity.y);
+          }
+        }
+      }
+    }
+
+    if (collided) {
+      state.stylus = clampStylusToBounds(wallTipToStylus(state.wallTip, state.scale));
+      state.wallTip = computeWallTip(state.stylus, state.scale);
+      state.pointer.clickTarget = null;
+      if (state.bumpCooldown <= 0) {
+        showFeedback("Bulkhead contact — smaller scale gives finer control", "warn");
+        state.bumpCooldown = 1.1;
+      }
+    }
+  }
+
+  function checkPointSweeps(prevTip, currTip) {
+    if (state.screen !== "playing") return;
+    const level = getCurrentLevel();
+
+    while (state.completedCount < level.points.length) {
+      const target = level.points[state.completedCount];
+      const worldTarget = {
+        x: WALL_PIVOT.x + target.dx,
+        y: WALL_PIVOT.y + target.dy
+      };
+
+      const dist = distancePointToSegment(worldTarget, prevTip, currTip);
+      if (dist <= POINT_HIT_RADIUS) {
+        state.completedCount += 1;
+        showFeedback("Point " + state.completedCount + " locked!", "success");
+        syncHud();
+
+        if (state.completedCount >= level.points.length) {
+          if (state.levelIndex === window.NAUTILUS_LEVELS.length - 1) {
+            if (campaignSummaryEl) {
+              campaignSummaryEl.textContent =
+                "All " + window.NAUTILUS_LEVELS.length +
+                " abyssal bulkhead traces are sealed. Station G1424 is clear for deep-trench operation.";
+            }
+            setScreen("campaign");
+          } else {
+            completeSummaryEl.textContent =
+              "Level " + level.id + " (" + level.name + ") trace completed (" +
+              level.points.length + " / " + level.points.length + " points).";
+            setScreen("complete");
+          }
+          break;
+        }
+      } else {
+        break;
+      }
+    }
+  }
+
+  /**
+   * Computes current sweeping pressure band phase and position when a level has a hazard.
+   */
+  function evaluateHazard(level, timer) {
+    if (!level.hazard) return null;
+    const h = level.hazard;
+    const cycleDuration = h.telegraphDuration + h.activeDuration + h.cooldownDuration;
+    const laneIndex = Math.floor(timer / cycleDuration) % h.lanes.length;
+    const localT = timer % cycleDuration;
+    const lane = h.lanes[laneIndex];
+
+    if (localT < h.telegraphDuration) {
+      return {
+        phase: "telegraph",
+        lane: lane,
+        remaining: h.telegraphDuration - localT,
+        progress: localT / h.telegraphDuration,
+        bandTop: null,
+        bandBottom: null
+      };
+    }
+
+    if (localT < h.telegraphDuration + h.activeDuration) {
+      const p = (localT - h.telegraphDuration) / h.activeDuration;
+      const startTop = lane.direction > 0 ? lane.minY : lane.maxY - h.bandHeight;
+      const endTop = lane.direction > 0 ? lane.maxY - h.bandHeight : lane.minY;
+      const bandTop = startTop + (endTop - startTop) * p;
+      return {
+        phase: "active",
+        lane: lane,
+        remaining: h.telegraphDuration + h.activeDuration - localT,
+        progress: p,
+        bandTop: bandTop,
+        bandBottom: bandTop + h.bandHeight
+      };
+    }
+
+    return {
+      phase: "cooldown",
+      lane: lane,
+      remaining: cycleDuration - localT,
+      progress: 0,
+      bandTop: null,
+      bandBottom: null
+    };
+  }
+
+  function checkHazardTouch(prevTip, currTip) {
+    if (state.screen !== "playing") return;
+    const snap = state.hazardSnapshot;
+    if (!snap || snap.phase !== "active") return;
+
+    const minRelY = Math.min(prevTip.y, currTip.y) - WALL_PIVOT.y;
+    const maxRelY = Math.max(prevTip.y, currTip.y) - WALL_PIVOT.y;
+
+    if (maxRelY + WALL_TIP_RADIUS >= snap.bandTop && minRelY - WALL_TIP_RADIUS <= snap.bandBottom) {
+      showFeedback("Crushing depth contact!", "danger");
+      setScreen("fail");
+      syncHud();
+    }
+  }
+
+  function getSteeringInput() {
+    let ix = 0;
+    let iy = 0;
+
+    if (state.keys.has("KeyA") || state.keys.has("ArrowLeft")) ix -= 1;
+    if (state.keys.has("KeyD") || state.keys.has("ArrowRight")) ix += 1;
+    if (state.keys.has("KeyW") || state.keys.has("ArrowUp")) iy -= 1;
+    if (state.keys.has("KeyS") || state.keys.has("ArrowDown")) iy += 1;
+
+    if (ix !== 0 || iy !== 0) {
+      const len = Math.hypot(ix, iy);
+      state.pointer.clickTarget = null;
+      return { x: ix / len, y: iy / len };
+    }
+
+    // Mouse / pointer drag or click-to-steer inside blueprint panel
+    let target = null;
+    if (state.pointer.down) {
+      target = { x: state.pointer.x, y: state.pointer.y };
+    } else if (state.pointer.clickTarget) {
+      target = state.pointer.clickTarget;
+    }
+
+    if (target) {
+      const dx = target.x - state.stylus.x;
+      const dy = target.y - state.stylus.y;
+      const dist = Math.hypot(dx, dy);
+
+      if (!state.pointer.down && dist < 7) {
+        state.pointer.clickTarget = null;
+        return { x: 0, y: 0 };
+      }
+
+      if (dist > 2) {
+        const gain = Math.min(1, dist / 10);
+        return { x: (dx / dist) * gain, y: (dy / dist) * gain };
+      }
+    }
+
+    return { x: 0, y: 0 };
+  }
+
+  function updateStylusPhysics(dt) {
+    const input = getSteeringInput();
+
+    if (state.frictionMode === "high") {
+      // High friction: strong acceleration toward desired velocity, stops fast on release
+      const targetVx = input.x * MAX_STYLUS_SPEED;
+      const targetVy = input.y * MAX_STYLUS_SPEED;
+      const maxDelta = 1080 * dt;
+      const dvx = targetVx - state.velocity.x;
+      const dvy = targetVy - state.velocity.y;
+      const dLen = Math.hypot(dvx, dvy);
+      if (dLen <= maxDelta || dLen === 0) {
+        state.velocity.x = targetVx;
+        state.velocity.y = targetVy;
+      } else {
+        state.velocity.x += (dvx / dLen) * maxDelta;
+        state.velocity.y += (dvy / dLen) * maxDelta;
+      }
+    } else {
+      // Zero friction: thrust accelerates stylus, and it coasts freely when input stops
+      const accel = 520;
+      state.velocity.x += input.x * accel * dt;
+      state.velocity.y += input.y * accel * dt;
+      const speed = Math.hypot(state.velocity.x, state.velocity.y);
+      if (speed > MAX_STYLUS_SPEED) {
+        state.velocity.x = (state.velocity.x / speed) * MAX_STYLUS_SPEED;
+        state.velocity.y = (state.velocity.y / speed) * MAX_STYLUS_SPEED;
+      }
+    }
+
+    const nextX = state.stylus.x + state.velocity.x * dt;
+    const nextY = state.stylus.y + state.velocity.y * dt;
+
+    const minX = BLUEPRINT_PIVOT.x - BLUEPRINT_HALF_W;
+    const maxX = BLUEPRINT_PIVOT.x + BLUEPRINT_HALF_W;
+    const minY = BLUEPRINT_PIVOT.y - BLUEPRINT_HALF_H;
+    const maxY = BLUEPRINT_PIVOT.y + BLUEPRINT_HALF_H;
+
+    if (nextX < minX) {
+      state.stylus.x = minX;
+      state.velocity.x = 0;
+    } else if (nextX > maxX) {
+      state.stylus.x = maxX;
+      state.velocity.x = 0;
+    } else {
+      state.stylus.x = nextX;
+    }
+
+    if (nextY < minY) {
+      state.stylus.y = minY;
+      state.velocity.y = 0;
+    } else if (nextY > maxY) {
+      state.stylus.y = maxY;
+      state.velocity.y = 0;
+    } else {
+      state.stylus.y = nextY;
+    }
+  }
+
+  function update(dt) {
+    state.time += dt;
+
+    // Update ambient trench bubbles
+    for (let i = 0; i < bubbles.length; i++) {
+      const b = bubbles[i];
+      b.y -= b.speed * dt;
+      if (b.y < WALL_PANEL.y + 18) {
+        b.y = WALL_PANEL.y + WALL_PANEL.h - 14;
+      }
+    }
+
+    if (state.feedback) {
+      state.feedback.timer -= dt;
+      if (state.feedback.timer <= 0) state.feedback = null;
+    }
+    if (state.bumpCooldown > 0) state.bumpCooldown -= dt;
+    if (state.scalePulse > 0) state.scalePulse = Math.max(0, state.scalePulse - dt);
+
+    if (state.screen !== "playing") return;
+
+    const level = getCurrentLevel();
+    state.prevWallTip = { x: state.wallTip.x, y: state.wallTip.y };
+
+    updateStylusPhysics(dt);
+    state.wallTip = computeWallTip(state.stylus, state.scale);
+    resolveObstacleCollisions(level);
+
+    if (level.hazard) {
+      state.hazardTimer += dt;
+      state.hazardSnapshot = evaluateHazard(level, state.hazardTimer);
+      syncHud();
+    }
+
+    checkPointSweeps(state.prevWallTip, state.wallTip);
+    checkHazardTouch(state.prevWallTip, state.wallTip);
+  }
+
+  // --- Rendering ---
+  function drawPanelFrame(rect, title, subtitle) {
+    ctx.fillStyle = "#0b1929";
+    ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
+
+    ctx.strokeStyle = "#255666";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(rect.x, rect.y, rect.w, rect.h);
+
+    // Corner rivets
+    const inset = 9;
+    const corners = [
+      [rect.x + inset, rect.y + inset],
+      [rect.x + rect.w - inset, rect.y + inset],
+      [rect.x + inset, rect.y + rect.h - inset],
+      [rect.x + rect.w - inset, rect.y + rect.h - inset]
+    ];
+    ctx.fillStyle = "#31697c";
+    for (let i = 0; i < corners.length; i++) {
+      ctx.beginPath();
+      ctx.arc(corners[i][0], corners[i][1], 2.6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Panel Header
+    ctx.fillStyle = "#102438";
+    ctx.fillRect(rect.x + 1, rect.y + 1, rect.w - 2, 32);
+    ctx.strokeStyle = "#1e4656";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(rect.x, rect.y + 33);
+    ctx.lineTo(rect.x + rect.w, rect.y + 33);
+    ctx.stroke();
+
+    ctx.fillStyle = "#b6ebf5";
+    ctx.font = "bold 13px 'Segoe UI', sans-serif";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillText(title, rect.x + 16, rect.y + 17);
+
+    if (subtitle) {
+      ctx.fillStyle = "#7da8b8";
+      ctx.font = "12px 'Segoe UI', sans-serif";
+      ctx.textAlign = "right";
+      ctx.fillText(subtitle, rect.x + rect.w - 16, rect.y + 17);
+    }
+  }
+
+  function drawPantographArm(pivot, tip, isWall) {
+    const dx = tip.x - pivot.x;
+    const dy = tip.y - pivot.y;
+    const dist = Math.hypot(dx, dy);
+
+    // Subtle displacement vector dashed line so the scaling vector is unmistakable
+    ctx.save();
+    ctx.setLineDash([5, 5]);
+    ctx.strokeStyle = isWall ? "rgba(78, 197, 212, 0.42)" : "rgba(182, 235, 245, 0.45)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(pivot.x, pivot.y);
+    ctx.lineTo(tip.x, tip.y);
+    ctx.stroke();
+    ctx.restore();
+
+    // Articulated diamond scissor linkage between pivot and tip
+    const midX = (pivot.x + tip.x) * 0.5;
+    const midY = (pivot.y + tip.y) * 0.5;
+    const armHalfLen = isWall ? 145 : 46;
+    const halfSpan = Math.min(dist * 0.5, armHalfLen - 4);
+    const elbowOffset = Math.sqrt(Math.max(12, armHalfLen * armHalfLen - halfSpan * halfSpan));
+
+    let nx = 0;
+    let ny = -1;
+    if (dist > 0.5) {
+      nx = -dy / dist;
+      ny = dx / dist;
+    }
+
+    const elbowA = { x: midX + nx * elbowOffset, y: midY + ny * elbowOffset };
+    const elbowB = { x: midX - nx * elbowOffset, y: midY - ny * elbowOffset };
+
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+
+    // Outer rod shadow
+    ctx.strokeStyle = "#123242";
+    ctx.lineWidth = isWall ? 8 : 5;
+    ctx.beginPath();
+    ctx.moveTo(pivot.x, pivot.y);
+    ctx.lineTo(elbowA.x, elbowA.y);
+    ctx.lineTo(tip.x, tip.y);
+    ctx.lineTo(elbowB.x, elbowB.y);
+    ctx.closePath();
+    ctx.stroke();
+
+    // Muted teal pantograph linkage rods
+    ctx.strokeStyle = isWall ? "#2f7889" : "#3a899c";
+    ctx.lineWidth = isWall ? 4.2 : 2.6;
+    ctx.stroke();
+
+    // Elbow joints
+    const jointR = isWall ? 4.5 : 3;
+    ctx.fillStyle = "#f2a93b";
+    [elbowA, elbowB].forEach(function (joint) {
+      ctx.beginPath();
+      ctx.arc(joint.x, joint.y, jointR, 0, Math.PI * 2);
+      ctx.fill();
+    });
+  }
+
+  function drawPivotPin(pos, radius, label) {
+    ctx.fillStyle = "#183949";
+    ctx.beginPath();
+    ctx.arc(pos.x, pos.y, radius + 4, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = "#4ec5d4";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    ctx.fillStyle = "#f2a93b";
+    ctx.beginPath();
+    ctx.arc(pos.x, pos.y, radius * 0.55, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.font = "bold 10px 'Segoe UI', sans-serif";
+    const labelW = ctx.measureText(label).width + 10;
+    const labelY = pos.y - radius - 22;
+    ctx.fillStyle = "rgba(8, 20, 34, 0.86)";
+    ctx.fillRect(pos.x - labelW * 0.5, labelY, labelW, 15);
+
+    ctx.fillStyle = "#9fd0de";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(label, pos.x, labelY + 7.5);
+  }
+
+  function drawBlueprintSide() {
+    drawPanelFrame(BLUEPRINT_PANEL, "BLUEPRINT STYLUS", "CLICK / DRAG / KEYS");
+
+    const sheetX = BLUEPRINT_PIVOT.x - BLUEPRINT_HALF_W;
+    const sheetY = BLUEPRINT_PIVOT.y - BLUEPRINT_HALF_H;
+    const sheetW = BLUEPRINT_HALF_W * 2;
+    const sheetH = BLUEPRINT_HALF_H * 2;
+
+    // Blueprint grid area
+    ctx.fillStyle = "#0e2940";
+    ctx.fillRect(sheetX, sheetY, sheetW, sheetH);
+
+    // Grid lines
+    ctx.strokeStyle = "rgba(155, 226, 240, 0.16)";
+    ctx.lineWidth = 1;
+    const step = 20.5;
+    for (let x = sheetX; x <= sheetX + sheetW + 0.5; x += step) {
+      ctx.beginPath();
+      ctx.moveTo(x, sheetY);
+      ctx.lineTo(x, sheetY + sheetH);
+      ctx.stroke();
+    }
+    for (let y = sheetY; y <= sheetY + sheetH + 0.5; y += step) {
+      ctx.beginPath();
+      ctx.moveTo(sheetX, y);
+      ctx.lineTo(sheetX + sheetW, y);
+      ctx.stroke();
+    }
+
+    // Center crosshairs through pivot
+    ctx.strokeStyle = "rgba(155, 226, 240, 0.35)";
+    ctx.beginPath();
+    ctx.moveTo(sheetX, BLUEPRINT_PIVOT.y);
+    ctx.lineTo(sheetX + sheetW, BLUEPRINT_PIVOT.y);
+    ctx.moveTo(BLUEPRINT_PIVOT.x, sheetY);
+    ctx.lineTo(BLUEPRINT_PIVOT.x, sheetY + sheetH);
+    ctx.stroke();
+
+    // Blueprint sheet border
+    ctx.strokeStyle = "#7fd4e6";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(sheetX, sheetY, sheetW, sheetH);
+
+    // Click target indicator if active
+    if (state.pointer.clickTarget) {
+      ctx.strokeStyle = "rgba(255, 209, 102, 0.7)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(state.pointer.clickTarget.x, state.pointer.clickTarget.y, 7, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Blueprint arm & pivot
+    drawPantographArm(BLUEPRINT_PIVOT, state.stylus, false);
+    drawPivotPin(BLUEPRINT_PIVOT, 6, "BP PIVOT");
+
+    // Stylus tip
+    ctx.fillStyle = state.frictionMode === "zero" ? "#ffd166" : "#6ff7ff";
+    ctx.beginPath();
+    ctx.arc(state.stylus.x, state.stylus.y, STYLUS_RADIUS, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Mechanical info readout inside blueprint panel bottom
+    ctx.fillStyle = "#102438";
+    ctx.fillRect(BLUEPRINT_PANEL.x + 16, BLUEPRINT_PANEL.y + BLUEPRINT_PANEL.h - 108, BLUEPRINT_PANEL.w - 32, 92);
+    ctx.strokeStyle = "#1e4656";
+    ctx.lineWidth = 1;
+    ctx.strokeRect(BLUEPRINT_PANEL.x + 16, BLUEPRINT_PANEL.y + BLUEPRINT_PANEL.h - 108, BLUEPRINT_PANEL.w - 32, 92);
+
+    const dx = Math.round(state.stylus.x - BLUEPRINT_PIVOT.x);
+    const dy = Math.round(state.stylus.y - BLUEPRINT_PIVOT.y);
+
+    ctx.fillStyle = "#92b6c4";
+    ctx.font = "12px Consolas, monospace";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "top";
+    ctx.fillText("STYLUS OFFSET : (" + dx + ", " + dy + ")", BLUEPRINT_PANEL.x + 28, BLUEPRINT_PANEL.y + BLUEPRINT_PANEL.h - 96);
+    ctx.fillText("SCALE FACTOR  : " + state.scale + "×", BLUEPRINT_PANEL.x + 28, BLUEPRINT_PANEL.y + BLUEPRINT_PANEL.h - 75);
+    ctx.fillStyle = state.frictionMode === "high" ? "#6fd8e6" : "#ffd166";
+    ctx.fillText(
+      "CHAMBER MODE  : " + (state.frictionMode === "high" ? "HIGH (BRAKE)" : "ZERO (COAST)"),
+      BLUEPRINT_PANEL.x + 28,
+      BLUEPRINT_PANEL.y + BLUEPRINT_PANEL.h - 54
+    );
+    ctx.fillStyle = "#7da8b8";
+    ctx.font = "11px 'Segoe UI', sans-serif";
+    ctx.fillText("Wall Tip = Wall Pivot + Offset × " + state.scale, BLUEPRINT_PANEL.x + 28, BLUEPRINT_PANEL.y + BLUEPRINT_PANEL.h - 33);
+  }
+
+  function drawMechanicalCoupling() {
+    const x1 = BLUEPRINT_PANEL.x + BLUEPRINT_PANEL.w;
+    const x2 = WALL_PANEL.x;
+    const midX = (x1 + x2) * 0.5;
+    const midY = BLUEPRINT_PIVOT.y;
+
+    // Connecting linkage bars linking the two panels visibly
+    ctx.strokeStyle = "#255666";
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.moveTo(BLUEPRINT_PIVOT.x + 6, midY - 10);
+    ctx.lineTo(WALL_PIVOT.x - 10, midY - 10);
+    ctx.moveTo(BLUEPRINT_PIVOT.x + 6, midY + 10);
+    ctx.lineTo(WALL_PIVOT.x - 10, midY + 10);
+    ctx.stroke();
+
+    ctx.strokeStyle = "#3c8899";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(x1, midY - 10);
+    ctx.lineTo(x2, midY - 10);
+    ctx.moveTo(x1, midY + 10);
+    ctx.lineTo(x2, midY + 10);
+    ctx.stroke();
+
+    // Scale gear box in the gap
+    const boxW = 36;
+    const boxH = 44;
+    ctx.fillStyle = state.scalePulse > 0 ? "#245c6e" : "#12293d";
+    ctx.fillRect(midX - boxW * 0.5, midY - boxH * 0.5, boxW, boxH);
+    ctx.strokeStyle = state.scalePulse > 0 ? "#ffd166" : "#4ec5d4";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(midX - boxW * 0.5, midY - boxH * 0.5, boxW, boxH);
+
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "bold 15px 'Segoe UI', sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(state.scale + "×", midX, midY);
+  }
+
+  function drawLevelProps(level) {
+    // Vent grilles (recessed teal/navy intake grates)
+    if (level.ventGrilles) {
+      for (let i = 0; i < level.ventGrilles.length; i++) {
+        const g = level.ventGrilles[i];
+        const gx = WALL_PIVOT.x + g.x;
+        const gy = WALL_PIVOT.y + g.y;
+
+        ctx.fillStyle = "#0a1c2c";
+        ctx.fillRect(gx, gy, g.w, g.h);
+        ctx.strokeStyle = "#2b6475";
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(gx, gy, g.w, g.h);
+
+        ctx.strokeStyle = "rgba(78, 197, 212, 0.35)";
+        ctx.lineWidth = 2;
+        for (let sy = gy + 8; sy < gy + g.h - 4; sy += 7) {
+          ctx.beginPath();
+          ctx.moveTo(gx + 6, sy);
+          ctx.lineTo(gx + g.w - 6, sy);
+          ctx.stroke();
+        }
+
+        if (g.label) {
+          ctx.fillStyle = "rgba(155, 226, 240, 0.55)";
+          ctx.font = "bold 9px 'Segoe UI', sans-serif";
+          ctx.textAlign = "left";
+          ctx.textBaseline = "bottom";
+          ctx.fillText(g.label, gx + 2, gy - 2);
+        }
+      }
+    }
+
+    // Safe waiting bay between upper and lower pressure lanes
+    if (level.safeZone) {
+      const sz = level.safeZone;
+      const sx = WALL_PIVOT.x + sz.x;
+      const sy = WALL_PIVOT.y + sz.y;
+
+      ctx.save();
+      ctx.fillStyle = "rgba(94, 234, 212, 0.08)";
+      ctx.fillRect(sx, sy, sz.w, sz.h);
+      ctx.setLineDash([5, 4]);
+      ctx.strokeStyle = "rgba(94, 234, 212, 0.45)";
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(sx, sy, sz.w, sz.h);
+      ctx.restore();
+
+      if (sz.label) {
+        ctx.fillStyle = "rgba(147, 245, 228, 0.72)";
+        ctx.font = "bold 10px 'Segoe UI', sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(sz.label, sx + sz.w * 0.5, sy + sz.h * 0.5);
+      }
+    }
+
+    // Amber-lit hatch beside the final point
+    if (level.hatch) {
+      const h = level.hatch;
+      const hx = WALL_PIVOT.x + h.x;
+      const hy = WALL_PIVOT.y + h.y;
+
+      // Soft amber glow
+      ctx.fillStyle = "rgba(242, 169, 59, 0.14)";
+      ctx.fillRect(hx - 6, hy - 6, h.w + 12, h.h + 12);
+
+      // Hatch door frame
+      ctx.fillStyle = "#162d40";
+      ctx.fillRect(hx, hy, h.w, h.h);
+      ctx.strokeStyle = "#f2a93b";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(hx, hy, h.w, h.h);
+
+      // Door seam and locking wheel
+      ctx.strokeStyle = "#4ec5d4";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(hx + 4, hy + h.h * 0.5);
+      ctx.lineTo(hx + h.w - 4, hy + h.h * 0.5);
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(hx + h.w * 0.5, hy + h.h * 0.5, 6, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Amber indicator lamp at top of hatch
+      const lampPulse = 0.65 + Math.sin(state.time * 4) * 0.25;
+      ctx.fillStyle = "rgba(242, 169, 59, " + lampPulse.toFixed(2) + ")";
+      ctx.beginPath();
+      ctx.arc(hx + h.w * 0.5, hy + 11, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (h.label) {
+        ctx.fillStyle = "#ffd685";
+        ctx.font = "bold 9px 'Segoe UI', sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "bottom";
+        ctx.fillText(h.label, hx + h.w * 0.5, hy - 3);
+      }
+    }
+  }
+
+  function drawPressureBand(level) {
+    const snap = state.hazardSnapshot;
+    if (!level.hazard || !snap) return;
+
+    const wallInnerX = WALL_PANEL.x + 8;
+    const wallInnerW = WALL_PANEL.w - 16;
+
+    if (snap.phase === "telegraph") {
+      const topY = WALL_PIVOT.y + snap.lane.minY;
+      const height = snap.lane.maxY - snap.lane.minY;
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(wallInnerX, topY, wallInnerW, height);
+      ctx.clip();
+
+      // Tinted safe preview background
+      ctx.fillStyle = "rgba(242, 169, 59, 0.10)";
+      ctx.fillRect(wallInnerX, topY, wallInnerW, height);
+
+      // Diagonal amber warning stripes
+      ctx.strokeStyle = "rgba(242, 169, 59, 0.32)";
+      ctx.lineWidth = 10;
+      const shift = (state.time * 40) % 36;
+      for (let x = wallInnerX - height; x < wallInnerX + wallInnerW + height; x += 36) {
+        ctx.beginPath();
+        ctx.moveTo(x + shift, topY + height);
+        ctx.lineTo(x + shift + height * 0.65, topY);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Dashed preview frame
+      ctx.save();
+      ctx.setLineDash([8, 6]);
+      ctx.strokeStyle = "#f2a93b";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(wallInnerX, topY, wallInnerW, height);
+      ctx.restore();
+
+      // Clear telegraph label
+      const arrow = snap.lane.direction > 0 ? "▼" : "▲";
+      ctx.fillStyle = "rgba(28, 20, 8, 0.85)";
+      ctx.fillRect(WALL_PIVOT.x - 165, topY + 8, 330, 24);
+      ctx.strokeStyle = "#f2a93b";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(WALL_PIVOT.x - 165, topY + 8, 330, 24);
+
+      ctx.fillStyle = "#ffd685";
+      ctx.font = "bold 12px 'Segoe UI', sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(
+        arrow + " WARNING: " + snap.lane.name + " IN " + snap.remaining.toFixed(1) + "s " + arrow,
+        WALL_PIVOT.x,
+        topY + 20
+      );
+    } else if (snap.phase === "active") {
+      const bandTop = WALL_PIVOT.y + snap.bandTop;
+      const bandH = level.hazard.bandHeight;
+
+      // Faint lane bounds so player sees where the active sweep ends
+      ctx.save();
+      ctx.setLineDash([4, 6]);
+      ctx.strokeStyle = "rgba(232, 88, 72, 0.35)";
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(
+        wallInnerX,
+        WALL_PIVOT.y + snap.lane.minY,
+        wallInnerW,
+        snap.lane.maxY - snap.lane.minY
+      );
+      ctx.restore();
+
+      // Active crushing depth gradient
+      const grad = ctx.createLinearGradient(0, bandTop, 0, bandTop + bandH);
+      grad.addColorStop(0, "rgba(232, 88, 72, 0.35)");
+      grad.addColorStop(0.2, "rgba(232, 88, 72, 0.82)");
+      grad.addColorStop(0.5, "rgba(255, 138, 76, 0.90)");
+      grad.addColorStop(0.8, "rgba(232, 88, 72, 0.82)");
+      grad.addColorStop(1, "rgba(232, 88, 72, 0.35)");
+
+      ctx.fillStyle = grad;
+      ctx.fillRect(wallInnerX, bandTop, wallInnerW, bandH);
+
+      ctx.strokeStyle = "#ff9d8f";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(wallInnerX, bandTop);
+      ctx.lineTo(wallInnerX + wallInnerW, bandTop);
+      ctx.moveTo(wallInnerX, bandTop + bandH);
+      ctx.lineTo(wallInnerX + wallInnerW, bandTop + bandH);
+      ctx.stroke();
+
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "bold 13px 'Segoe UI', sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("CRUSHING DEPTH — ACTIVE", WALL_PIVOT.x, bandTop + bandH * 0.5);
+    }
+  }
+
+  function drawWallSide() {
+    const level = getCurrentLevel();
+    drawPanelFrame(WALL_PANEL, "ABYSSAL REPAIR WALL", "SCALE " + state.scale + "×");
+
+    // Clip interior of wall panel for clean plating, bubbles, and hazards
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(WALL_PANEL.x + 2, WALL_PANEL.y + 34, WALL_PANEL.w - 4, WALL_PANEL.h - 36);
+    ctx.clip();
+
+    // Subtle navy hull plate grid
+    ctx.strokeStyle = "rgba(37, 86, 102, 0.25)";
+    ctx.lineWidth = 1;
+    for (let x = WALL_PANEL.x + 70; x < WALL_PANEL.x + WALL_PANEL.w; x += 88) {
+      ctx.beginPath();
+      ctx.moveTo(x, WALL_PANEL.y + 34);
+      ctx.lineTo(x, WALL_PANEL.y + WALL_PANEL.h);
+      ctx.stroke();
+    }
+    for (let y = WALL_PANEL.y + 90; y < WALL_PANEL.y + WALL_PANEL.h; y += 90) {
+      ctx.beginPath();
+      ctx.moveTo(WALL_PANEL.x, y);
+      ctx.lineTo(WALL_PANEL.x + WALL_PANEL.w, y);
+      ctx.stroke();
+    }
+
+    // Trench vents at bottom of wall
+    for (let vx = WALL_PANEL.x + 110; vx < WALL_PANEL.x + WALL_PANEL.w - 60; vx += 210) {
+      ctx.fillStyle = "#143044";
+      ctx.fillRect(vx - 26, WALL_PANEL.y + WALL_PANEL.h - 14, 52, 14);
+      ctx.fillStyle = "rgba(78, 197, 212, 0.22)";
+      ctx.fillRect(vx - 16, WALL_PANEL.y + WALL_PANEL.h - 16, 32, 4);
+    }
+
+    // Slow rising bubbles
+    for (let i = 0; i < bubbles.length; i++) {
+      const b = bubbles[i];
+      const wobbleX = b.x + Math.sin(state.time * 1.1 + b.phase) * 4;
+      ctx.strokeStyle = "rgba(155, 226, 240, 0.28)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(wobbleX, b.y, b.r, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Current scale reach boundary on the wall
+    const reachW = BLUEPRINT_HALF_W * 2 * state.scale;
+    const reachH = BLUEPRINT_HALF_H * 2 * state.scale;
+    ctx.save();
+    ctx.setLineDash([6, 6]);
+    ctx.strokeStyle = "rgba(127, 212, 230, 0.28)";
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(
+      WALL_PIVOT.x - reachW * 0.5,
+      WALL_PIVOT.y - reachH * 0.5,
+      reachW,
+      reachH
+    );
+    ctx.restore();
+
+    ctx.fillStyle = "rgba(127, 212, 230, 0.52)";
+    ctx.font = "11px 'Segoe UI', sans-serif";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "bottom";
+    ctx.fillText(
+      state.scale + "× REACH",
+      WALL_PIVOT.x - reachW * 0.5 + 6,
+      WALL_PIVOT.y - reachH * 0.5 - 3
+    );
+
+    // Optional Vent Lock chamber details (vent grilles, safe bay, amber-lit hatch)
+    drawLevelProps(level);
+
+    // Draw pressure band hazard behind points/arm so trace points stay easy to read
+    drawPressureBand(level);
+
+    // Bulkhead obstacles / tight passages
+    if (level.obstacles) {
+      for (let i = 0; i < level.obstacles.length; i++) {
+        const obs = level.obstacles[i];
+        const rx = WALL_PIVOT.x + obs.x;
+        const ry = WALL_PIVOT.y + obs.y;
+
+        ctx.fillStyle = "#163347";
+        ctx.fillRect(rx, ry, obs.w, obs.h);
+        ctx.strokeStyle = "#3a7b8c";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(rx, ry, obs.w, obs.h);
+
+        // Caution edge trim
+        ctx.fillStyle = "rgba(242, 169, 59, 0.45)";
+        ctx.fillRect(rx + 2, ry + 2, obs.w - 4, 4);
+        ctx.fillRect(rx + 2, ry + obs.h - 6, obs.w - 4, 4);
+
+        if (obs.label && obs.w >= 58) {
+          ctx.fillStyle = "#8cb8c7";
+          ctx.font = "bold 10px 'Segoe UI', sans-serif";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(obs.label, rx + obs.w * 0.5, ry + obs.h * 0.5);
+        }
+      }
+    }
+
+    // Faint guide lines between tracing points + glowing completed segments
+    const worldPts = level.points.map(function (pt) {
+      return { x: WALL_PIVOT.x + pt.dx, y: WALL_PIVOT.y + pt.dy };
+    });
+
+    if (worldPts.length > 1) {
+      ctx.save();
+      ctx.setLineDash([7, 6]);
+      ctx.strokeStyle = "rgba(182, 235, 245, 0.34)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(worldPts[0].x, worldPts[0].y);
+      for (let i = 1; i < worldPts.length; i++) {
+        ctx.lineTo(worldPts[i].x, worldPts[i].y);
+      }
+      ctx.stroke();
+      ctx.restore();
+
+      // Completed trace segments
+      if (state.completedCount > 1) {
+        ctx.strokeStyle = "#5eead4";
+        ctx.lineWidth = 4;
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+        ctx.beginPath();
+        ctx.moveTo(worldPts[0].x, worldPts[0].y);
+        for (let i = 1; i < state.completedCount; i++) {
+          ctx.lineTo(worldPts[i].x, worldPts[i].y);
+        }
+        ctx.stroke();
+      }
+    }
+
+    // Draw numbered tracing points
+    for (let i = 0; i < worldPts.length; i++) {
+      const pt = worldPts[i];
+      const isDone = i < state.completedCount;
+      const isNext = i === state.completedCount;
+
+      if (isNext) {
+        const pulse = 18 + Math.sin(state.time * 5) * 4;
+        ctx.strokeStyle = "rgba(255, 209, 102, 0.55)";
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, pulse, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      ctx.fillStyle = isDone ? "#1c6b63" : isNext ? "#5c4110" : "#10283d";
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, 14, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = isDone ? "#5eead4" : isNext ? "#ffd166" : "#679eb0";
+      ctx.lineWidth = isNext ? 3 : 2;
+      ctx.stroke();
+
+      ctx.fillStyle = isDone ? "#b7fff2" : isNext ? "#fff3c4" : "#b6ebf5";
+      ctx.font = "bold 13px 'Segoe UI', sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(String(i + 1), pt.x, pt.y + 0.5);
+    }
+
+    // Pantograph wall arm, pivot, and large wall tip
+    drawPantographArm(WALL_PIVOT, state.wallTip, true);
+    drawPivotPin(WALL_PIVOT, 8, "WALL PIVOT");
+
+    // Wall tip halo and head
+    ctx.fillStyle = state.frictionMode === "zero" ? "rgba(255, 209, 102, 0.22)" : "rgba(111, 247, 255, 0.22)";
+    ctx.beginPath();
+    ctx.arc(state.wallTip.x, state.wallTip.y, WALL_TIP_RADIUS + 7, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = state.frictionMode === "zero" ? "#ffd166" : "#6ff7ff";
+    ctx.beginPath();
+    ctx.arc(state.wallTip.x, state.wallTip.y, WALL_TIP_RADIUS, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+
+    // Brief feedback toast inside top-right of wall panel
+    if (state.feedback) {
+      const f = state.feedback;
+      const borderColor =
+        f.tone === "success"
+          ? "#5eead4"
+          : f.tone === "warn"
+            ? "#f2a93b"
+            : f.tone === "danger"
+              ? "#e85848"
+              : "#4ec5d4";
+
+      ctx.font = "bold 13px 'Segoe UI', sans-serif";
+      const textW = ctx.measureText(f.text).width;
+      const boxW = textW + 24;
+      const boxX = WALL_PANEL.x + WALL_PANEL.w - boxW - 14;
+      const boxY = WALL_PANEL.y + 44;
+
+      ctx.fillStyle = "rgba(8, 20, 34, 0.92)";
+      ctx.fillRect(boxX, boxY, boxW, 28);
+      ctx.strokeStyle = borderColor;
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(boxX, boxY, boxW, 28);
+
+      ctx.fillStyle = "#eef9fc";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(f.text, boxX + boxW * 0.5, boxY + 14);
+    }
+
+    ctx.restore();
+  }
+
+  function render() {
+    ctx.clearRect(0, 0, CANVAS_W, CANVAS_H);
+    ctx.fillStyle = "#07111c";
+    ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+
+    drawBlueprintSide();
+    drawWallSide();
+    drawMechanicalCoupling();
+  }
+
+  // --- Input Handling ---
+  function canvasPointFromEvent(e) {
+    const rect = canvas.getBoundingClientRect();
+    return {
+      x: (e.clientX - rect.left) * (CANVAS_W / rect.width),
+      y: (e.clientY - rect.top) * (CANVAS_H / rect.height)
+    };
+  }
+
+  function isInsideBlueprintPanel(pt) {
+    return (
+      pt.x >= BLUEPRINT_PANEL.x &&
+      pt.x <= BLUEPRINT_PANEL.x + BLUEPRINT_PANEL.w &&
+      pt.y >= BLUEPRINT_PANEL.y + 34 &&
+      pt.y <= BLUEPRINT_PANEL.y + BLUEPRINT_PANEL.h
+    );
+  }
+
+  canvas.addEventListener("pointerdown", function (e) {
+    if (state.screen !== "playing") return;
+    const pt = canvasPointFromEvent(e);
+    if (!isInsideBlueprintPanel(pt)) return;
+
+    const clamped = clampStylusToBounds(pt);
+    state.pointer.down = true;
+    state.pointer.x = clamped.x;
+    state.pointer.y = clamped.y;
+    state.pointer.downStart = { x: clamped.x, y: clamped.y };
+    state.pointer.dragDistance = 0;
+    state.pointer.clickTarget = null;
+    canvas.setPointerCapture(e.pointerId);
+  });
+
+  canvas.addEventListener("pointermove", function (e) {
+    if (!state.pointer.down) return;
+    const pt = clampStylusToBounds(canvasPointFromEvent(e));
+    if (state.pointer.downStart) {
+      state.pointer.dragDistance = Math.hypot(
+        pt.x - state.pointer.downStart.x,
+        pt.y - state.pointer.downStart.y
+      );
+    }
+    state.pointer.x = pt.x;
+    state.pointer.y = pt.y;
+  });
+
+  function finishPointer(e) {
+    if (!state.pointer.down) return;
+    state.pointer.down = false;
+    if (state.pointer.dragDistance < 6) {
+      state.pointer.clickTarget = { x: state.pointer.x, y: state.pointer.y };
+    }
+    if (canvas.hasPointerCapture(e.pointerId)) {
+      canvas.releasePointerCapture(e.pointerId);
+    }
+  }
+
+  canvas.addEventListener("pointerup", finishPointer);
+  canvas.addEventListener("pointercancel", finishPointer);
+
+  window.addEventListener("keydown", function (e) {
+    // Allow R to retry during play, complete, or fail overlays
+    if (e.code === "KeyR" && !e.repeat) {
+      if (state.screen === "playing" || state.screen === "complete" || state.screen === "fail") {
+        e.preventDefault();
+        loadLevel(state.levelIndex);
+        return;
+      }
+    }
+
+    if (state.screen !== "playing") return;
+
+    if (
+      e.code === "ArrowUp" ||
+      e.code === "ArrowDown" ||
+      e.code === "ArrowLeft" ||
+      e.code === "ArrowRight" ||
+      e.code === "Space"
+    ) {
+      e.preventDefault();
+    }
+
+    state.keys.add(e.code);
+
+    if (!e.repeat) {
+      if (e.code === "KeyQ") setScale(-1);
+      else if (e.code === "KeyE") setScale(1);
+      else if (e.code === "Space") toggleFriction();
+    }
+  });
+
+  window.addEventListener("keyup", function (e) {
+    state.keys.delete(e.code);
+  });
+
+  window.addEventListener("blur", function () {
+    state.keys.clear();
+    state.pointer.down = false;
+  });
+
+  // --- Menu & HUD Button Wiring ---
+  function buildLevelSelectList() {
+    levelListEl.innerHTML = "";
+    window.NAUTILUS_LEVELS.forEach(function (lvl, idx) {
+      const item = document.createElement("div");
+      item.className = "level-item";
+
+      const info = document.createElement("div");
+      info.className = "level-item-info";
+
+      const title = document.createElement("h3");
+      title.textContent = lvl.id + ". " + lvl.name;
+
+      const desc = document.createElement("p");
+      desc.textContent = lvl.subtitle;
+
+      info.appendChild(title);
+      info.appendChild(desc);
+
+      const playBtn = document.createElement("button");
+      playBtn.type = "button";
+      playBtn.className = "primary-btn";
+      playBtn.textContent = "Play";
+      playBtn.addEventListener("click", function () {
+        loadLevel(idx);
+      });
+
+      item.appendChild(info);
+      item.appendChild(playBtn);
+      levelListEl.appendChild(item);
+    });
+  }
+
+  btnPlay.addEventListener("click", function () {
+    loadLevel(0);
+  });
+  btnLevelSelect.addEventListener("click", function () {
+    setScreen("levels");
+  });
+  btnControls.addEventListener("click", function () {
+    setScreen("controls");
+  });
+  btnLevelsBack.addEventListener("click", function () {
+    setScreen("menu");
+  });
+  btnControlsBack.addEventListener("click", function () {
+    setScreen("menu");
+  });
+
+  btnScaleDown.addEventListener("click", function () {
+    setScale(-1);
+  });
+  btnScaleUp.addEventListener("click", function () {
+    setScale(1);
+  });
+  btnFrictionToggle.addEventListener("click", function () {
+    toggleFriction();
+  });
+  btnRetryHud.addEventListener("click", function () {
+    loadLevel(state.levelIndex);
+  });
+  btnMenuHud.addEventListener("click", function () {
+    setScreen("menu");
+  });
+
+  btnNextLevel.addEventListener("click", function () {
+    const nextIdx = Math.min(window.NAUTILUS_LEVELS.length - 1, state.levelIndex + 1);
+    loadLevel(nextIdx);
+  });
+  btnCompleteRetry.addEventListener("click", function () {
+    loadLevel(state.levelIndex);
+  });
+  btnCompleteMenu.addEventListener("click", function () {
+    setScreen("menu");
+  });
+
+  btnFailRetry.addEventListener("click", function () {
+    loadLevel(state.levelIndex);
+  });
+  btnFailMenu.addEventListener("click", function () {
+    setScreen("menu");
+  });
+
+  btnCampaignReplay.addEventListener("click", function () {
+    loadLevel(0);
+  });
+  btnCampaignLevels.addEventListener("click", function () {
+    setScreen("levels");
+  });
+  btnCampaignMenu.addEventListener("click", function () {
+    setScreen("menu");
+  });
+
+  // Main animation loop
+  let lastTimestamp = performance.now();
+  function frame(now) {
+    const dt = Math.min(0.05, (now - lastTimestamp) / 1000);
+    lastTimestamp = now;
+    update(dt);
+    render();
+    requestAnimationFrame(frame);
+  }
+
+  // Initialize UI and start loop
+  buildLevelSelectList();
+  loadLevel(0);
+  setScreen("menu");
+  requestAnimationFrame(frame);
+})();

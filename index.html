@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Nautilus Pantograph</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Top HUD (visible during gameplay) -->
+    <header id="game-hud" class="hud-bar hidden" aria-label="Game status and controls">
+      <div class="hud-group hud-left">
+        <span id="hud-level-name" class="hud-title">1. First Trace</span>
+        <span id="hud-progress" class="hud-badge">Trace: 0 / 4</span>
+      </div>
+
+      <div class="hud-group hud-center">
+        <div class="scale-control" role="group" aria-label="Pantograph scale">
+          <span class="hud-label">Scale</span>
+          <button id="btn-scale-down" class="hud-btn icon-btn" type="button" title="Decrease scale (Q)" aria-label="Decrease scale">-</button>
+          <span id="hud-scale-value" class="hud-scale-readout">2×</span>
+          <button id="btn-scale-up" class="hud-btn icon-btn" type="button" title="Increase scale (E)" aria-label="Increase scale">+</button>
+        </div>
+
+        <button id="btn-friction-toggle" class="hud-btn friction-btn friction-high" type="button" title="Toggle chamber friction (Space)">
+          Friction: HIGH (Brake)
+        </button>
+
+        <span id="hud-hazard-status" class="hud-badge hazard-badge hidden">Pressure: Clear</span>
+      </div>
+
+      <div class="hud-group hud-right">
+        <button id="btn-retry-hud" class="hud-btn" type="button" title="Retry level (R)">Retry (R)</button>
+        <button id="btn-menu-hud" class="hud-btn" type="button">Menu</button>
+      </div>
+    </header>
+
+    <!-- Main Stage: Canvas + Overlays -->
+    <main class="stage-container">
+      <div class="canvas-frame">
+        <canvas id="game-canvas" width="1100" height="580" aria-label="Nautilus Pantograph game canvas"></canvas>
+
+        <!-- Relevant tutorial hint bar (overlaid cleanly inside top-center of stage) -->
+        <div id="hint-banner" class="hint-banner hidden" role="status" aria-live="polite"></div>
+
+        <!-- Main Menu Overlay -->
+        <section id="overlay-menu" class="overlay-panel" aria-labelledby="menu-title">
+          <div class="panel-card menu-card">
+            <p class="station-tag">G1424 ABYSSAL RESEARCH STATION</p>
+            <h1 id="menu-title">Nautilus Pantograph</h1>
+            <p class="menu-objective">
+              Guide the miniature blueprint stylus to trace hull repairs across the linked trench wall.
+            </p>
+            <div class="menu-actions">
+              <button id="btn-play" class="primary-btn" type="button">Play</button>
+              <button id="btn-level-select" class="secondary-btn" type="button">Level Select</button>
+              <button id="btn-controls" class="secondary-btn" type="button">Controls</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Level Select Overlay -->
+        <section id="overlay-levels" class="overlay-panel hidden" aria-labelledby="levels-title">
+          <div class="panel-card levels-card">
+            <h2 id="levels-title">Level Select</h2>
+            <div id="level-list" class="level-list"></div>
+            <div class="overlay-actions">
+              <button id="btn-levels-back" class="secondary-btn" type="button">Back to Menu</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Controls Overlay -->
+        <section id="overlay-controls" class="overlay-panel hidden" aria-labelledby="controls-title">
+          <div class="panel-card controls-card">
+            <h2 id="controls-title">Controls &amp; Systems</h2>
+            <ul class="controls-list">
+              <li><strong>Move Stylus:</strong> <code>WASD</code> / <code>Arrow Keys</code>, or click &amp; drag inside the left blueprint panel.</li>
+              <li><strong>Adjust Scale:</strong> <code>Q</code> / <code>E</code> or the <code>-</code> / <code>+</code> buttons (<code>2×</code>, <code>3×</code>, <code>4×</code>).</li>
+              <li><strong>Switch Friction:</strong> <code>Space</code> or the Friction button. <em>High</em> stops fast for tight turns; <em>Zero</em> coasts across open spans.</li>
+              <li><strong>Retry Level:</strong> <code>R</code> or the Retry button.</li>
+            </ul>
+            <p class="controls-note">
+              Wall Tip = Wall Pivot + (Stylus − Blueprint Pivot) × Scale. Larger scales reach farther; smaller scales give finer control.
+            </p>
+            <div class="overlay-actions">
+              <button id="btn-controls-back" class="secondary-btn" type="button">Back to Menu</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Level Complete Overlay -->
+        <section id="overlay-complete" class="overlay-panel hidden" aria-labelledby="complete-title">
+          <div class="panel-card status-card">
+            <p class="status-kicker">TRACE SEALED</p>
+            <h2 id="complete-title">Level Complete</h2>
+            <p id="complete-summary" class="status-summary"></p>
+            <div class="overlay-actions">
+              <button id="btn-next-level" class="primary-btn" type="button">Next Level</button>
+              <button id="btn-complete-retry" class="secondary-btn" type="button">Retry (R)</button>
+              <button id="btn-complete-menu" class="secondary-btn" type="button">Main Menu</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Failure / Try Again Overlay -->
+        <section id="overlay-fail" class="overlay-panel hidden" aria-labelledby="fail-title">
+          <div class="panel-card status-card fail-card">
+            <p class="status-kicker danger-kicker">CRUSHING DEPTH CONTACT</p>
+            <h2 id="fail-title">Try Again</h2>
+            <p id="fail-summary" class="status-summary">
+              The active pressure band caught the wall tip. Wait out the striped warning or shift to a safe depth.
+            </p>
+            <div class="overlay-actions">
+              <button id="btn-fail-retry" class="primary-btn" type="button">Retry (R)</button>
+              <button id="btn-fail-menu" class="secondary-btn" type="button">Main Menu</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Campaign Complete Overlay -->
+        <section id="overlay-campaign" class="overlay-panel hidden" aria-labelledby="campaign-title">
+          <div class="panel-card status-card">
+            <p class="status-kicker">STATION HULL STABILIZED</p>
+            <h2 id="campaign-title">Campaign Complete</h2>
+            <p id="campaign-summary" class="status-summary">
+              All four abyssal bulkhead traces are sealed. Station G1424 is clear for deep-trench operation.
+            </p>
+            <div class="overlay-actions">
+              <button id="btn-campaign-replay" class="primary-btn" type="button">Play Again</button>
+              <button id="btn-campaign-levels" class="secondary-btn" type="button">Level Select</button>
+              <button id="btn-campaign-menu" class="secondary-btn" type="button">Main Menu</button>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <!-- Bottom Control Hint Bar -->
+    <footer id="control-footer" class="control-footer hidden">
+      <span>Move: <code>WASD</code> / <code>Arrows</code> or Click &amp; Drag Blueprint</span>
+      <span>Scale: <code>Q</code> / <code>E</code></span>
+      <span>Friction: <code>Space</code></span>
+      <span>Retry: <code>R</code></span>
+    </footer>
+  </div>
+
+  <script src="js/levels.js"></script>
+  <script src="js/game.js"></script>
+</body>
+</html>
