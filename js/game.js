@@ -30,6 +30,7 @@
 
   const hudLevelName = document.getElementById("hud-level-name");
   const hudProgress = document.getElementById("hud-progress");
+  const hudProgressSegments = document.getElementById("hud-progress-segments");
   const hudScaleValue = document.getElementById("hud-scale-value");
   const hudHazardStatus = document.getElementById("hud-hazard-status");
 
@@ -257,19 +258,34 @@
   function syncHud() {
     const level = getCurrentLevel();
     hudLevelName.textContent = level.id + ". " + level.name;
-    hudProgress.textContent = "Trace: " + state.completedCount + " / " + level.points.length;
+    hudProgress.textContent = "Trace " + state.completedCount + " / " + level.points.length;
+
+    // Rebuild or update segmented trace indicator using the level's actual point count
+    if (hudProgressSegments.children.length !== level.points.length) {
+      hudProgressSegments.innerHTML = "";
+      for (let i = 0; i < level.points.length; i++) {
+        const seg = document.createElement("span");
+        seg.className = "trace-segment";
+        hudProgressSegments.appendChild(seg);
+      }
+    }
+    for (let i = 0; i < hudProgressSegments.children.length; i++) {
+      const seg = hudProgressSegments.children[i];
+      seg.classList.toggle("is-done", i < state.completedCount);
+      seg.classList.toggle("is-next", i === state.completedCount);
+    }
 
     hudScaleValue.textContent = state.scale + "×";
     btnScaleDown.disabled = state.scale <= SCALES[0];
     btnScaleUp.disabled = state.scale >= SCALES[SCALES.length - 1];
 
     const isHigh = state.frictionMode === "high";
-    btnFrictionToggle.textContent = isHigh ? "Friction: HIGH (Brake)" : "Friction: ZERO (Coast)";
+    btnFrictionToggle.textContent = isHigh ? "High Friction · Brake" : "Zero Friction · Coast";
     btnFrictionToggle.classList.toggle("friction-high", isHigh);
     btnFrictionToggle.classList.toggle("friction-zero", !isHigh);
 
+    hudHazardStatus.classList.remove("hidden", "is-safe", "is-telegraph", "is-active");
     if (level.hazard && state.hazardSnapshot) {
-      hudHazardStatus.classList.remove("hidden", "is-telegraph", "is-active");
       if (state.hazardSnapshot.phase === "telegraph") {
         hudHazardStatus.textContent = "Pressure: Warning " + state.hazardSnapshot.remaining.toFixed(1) + "s";
         hudHazardStatus.classList.add("is-telegraph");
@@ -278,9 +294,11 @@
         hudHazardStatus.classList.add("is-active");
       } else {
         hudHazardStatus.textContent = "Pressure: Clear";
+        hudHazardStatus.classList.add("is-safe");
       }
     } else {
-      hudHazardStatus.classList.add("hidden");
+      hudHazardStatus.textContent = "Pressure: Safe";
+      hudHazardStatus.classList.add("is-safe");
     }
 
     if (state.screen === "playing" && typeof level.getHint === "function") {

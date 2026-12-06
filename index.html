@@ -12,7 +12,10 @@
     <header id="game-hud" class="hud-bar hidden" aria-label="Game status and controls">
       <div class="hud-group hud-left">
         <span id="hud-level-name" class="hud-title">1. First Trace</span>
-        <span id="hud-progress" class="hud-badge">Trace: 0 / 4</span>
+        <div class="trace-meter">
+          <span id="hud-progress" class="trace-fraction">Trace 0 / 4</span>
+          <div id="hud-progress-segments" class="trace-segments" aria-hidden="true"></div>
+        </div>
       </div>
 
       <div class="hud-group hud-center">
@@ -24,10 +27,10 @@
         </div>
 
         <button id="btn-friction-toggle" class="hud-btn friction-btn friction-high" type="button" title="Toggle chamber friction (Space)">
-          Friction: HIGH (Brake)
+          High Friction · Brake
         </button>
 
-        <span id="hud-hazard-status" class="hud-badge hazard-badge hidden">Pressure: Clear</span>
+        <span id="hud-hazard-status" class="hud-badge hazard-badge is-safe">Pressure: Safe</span>
       </div>
 
       <div class="hud-group hud-right">
