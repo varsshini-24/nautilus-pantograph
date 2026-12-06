@@ -460,6 +460,56 @@ button:focus-visible {
   border-color: var(--danger-red);
 }
 
+/* Pause Overlay (keeps frozen chamber visible behind it) */
+.pause-overlay {
+  background: rgba(5, 13, 22, 0.56);
+}
+
+.pause-overlay .pause-card {
+  width: min(380px, 100%);
+  padding: 20px 24px;
+  background-color: rgba(11, 27, 44, 0.94);
+  border-color: #2c6577;
+  box-shadow: inset 0 0 0 1px rgba(78, 197, 212, 0.16), 0 12px 30px rgba(0, 0, 0, 0.65);
+}
+
+.pause-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 220px;
+  margin: 0 auto;
+}
+
+@media (max-width: 680px) {
+  .pause-overlay {
+    padding: 8px;
+  }
+
+  .pause-overlay .pause-card {
+    padding: 10px 14px;
+  }
+
+  .pause-overlay .pause-card h2 {
+    margin-bottom: 4px;
+    font-size: 1.15rem;
+  }
+
+  .pause-overlay .status-summary {
+    margin-bottom: 10px;
+    font-size: 0.82rem;
+  }
+
+  .pause-actions {
+    gap: 6px;
+  }
+
+  .pause-actions button {
+    padding: 6px 12px;
+    font-size: 0.88rem;
+  }
+}
+
 /* Level Select Blueprint Grid (scoped to #overlay-levels) */
 .levels-overlay {
   background-color: rgba(6, 15, 26, 0.9);

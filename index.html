@@ -34,6 +34,7 @@
       </div>
 
       <div class="hud-group hud-right">
+        <button id="btn-pause-hud" class="hud-btn" type="button" title="Pause game (Esc)">Pause</button>
         <button id="btn-retry-hud" class="hud-btn" type="button" title="Retry level (R)">Retry (R)</button>
         <button id="btn-menu-hud" class="hud-btn" type="button">Menu</button>
       </div>
@@ -121,6 +122,20 @@
             </p>
             <div class="overlay-actions">
               <button id="btn-controls-back" class="secondary-btn" type="button">Back to Menu</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Pause Overlay -->
+        <section id="overlay-pause" class="overlay-panel pause-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="pause-title">
+          <div class="panel-card status-card pause-card">
+            <p class="status-kicker">SIMULATION PAUSED</p>
+            <h2 id="pause-title">Paused</h2>
+            <p class="status-summary">Press Esc or Resume to continue from this exact moment.</p>
+            <div class="pause-actions">
+              <button id="btn-pause-resume" class="primary-btn" type="button">Resume</button>
+              <button id="btn-pause-restart" class="secondary-btn" type="button">Restart Level</button>
+              <button id="btn-pause-menu" class="secondary-btn" type="button">Main Menu</button>
             </div>
           </div>
         </section>

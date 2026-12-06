@@ -37,12 +37,14 @@
   const btnScaleDown = document.getElementById("btn-scale-down");
   const btnScaleUp = document.getElementById("btn-scale-up");
   const btnFrictionToggle = document.getElementById("btn-friction-toggle");
+  const btnPauseHud = document.getElementById("btn-pause-hud");
   const btnRetryHud = document.getElementById("btn-retry-hud");
   const btnMenuHud = document.getElementById("btn-menu-hud");
 
   const overlayMenu = document.getElementById("overlay-menu");
   const overlayLevels = document.getElementById("overlay-levels");
   const overlayControls = document.getElementById("overlay-controls");
+  const overlayPause = document.getElementById("overlay-pause");
   const overlayComplete = document.getElementById("overlay-complete");
   const overlayFail = document.getElementById("overlay-fail");
   const overlayCampaign = document.getElementById("overlay-campaign");
@@ -57,6 +59,9 @@
   const btnControls = document.getElementById("btn-controls");
   const btnLevelsBack = document.getElementById("btn-levels-back");
   const btnControlsBack = document.getElementById("btn-controls-back");
+  const btnPauseResume = document.getElementById("btn-pause-resume");
+  const btnPauseRestart = document.getElementById("btn-pause-restart");
+  const btnPauseMenu = document.getElementById("btn-pause-menu");
   const btnNextLevel = document.getElementById("btn-next-level");
   const btnCompleteRetry = document.getElementById("btn-complete-retry");
   const btnCompleteMenu = document.getElementById("btn-complete-menu");
@@ -77,9 +82,11 @@
     };
   });
 
+  let lastTimestamp = performance.now();
+
   // Mutable game state
   const state = {
-    screen: "menu", // 'menu' | 'levels' | 'controls' | 'playing' | 'complete' | 'fail' | 'campaign'
+    screen: "menu", // 'menu' | 'levels' | 'controls' | 'playing' | 'paused' | 'complete' | 'fail' | 'campaign'
     levelIndex: 0,
     scale: 2,
     frictionMode: "high", // 'high' | 'zero'
@@ -98,6 +105,7 @@
     keys: new Set(),
     pointer: {
       down: false,
+      activeId: null,
       x: BLUEPRINT_PIVOT.x,
       y: BLUEPRINT_PIVOT.y,
       clickTarget: null,
@@ -151,18 +159,44 @@
     };
   }
 
+  function clearInputState() {
+    state.keys.clear();
+    state.pointer.down = false;
+    state.pointer.downStart = null;
+    state.pointer.clickTarget = null;
+    if (state.pointer.activeId !== null && canvas.hasPointerCapture(state.pointer.activeId)) {
+      canvas.releasePointerCapture(state.pointer.activeId);
+    }
+    state.pointer.activeId = null;
+  }
+
+  function pauseGame() {
+    if (state.screen !== "playing") return;
+    clearInputState();
+    setScreen("paused");
+  }
+
+  function resumeGame() {
+    if (state.screen !== "paused") return;
+    lastTimestamp = performance.now();
+    setScreen("playing");
+    syncHud();
+  }
+
   function setScreen(nextScreen) {
     const prevScreen = state.screen;
     state.screen = nextScreen;
     overlayMenu.classList.toggle("hidden", nextScreen !== "menu");
     overlayLevels.classList.toggle("hidden", nextScreen !== "levels");
     overlayControls.classList.toggle("hidden", nextScreen !== "controls");
+    overlayPause.classList.toggle("hidden", nextScreen !== "paused");
     overlayComplete.classList.toggle("hidden", nextScreen !== "complete");
     overlayFail.classList.toggle("hidden", nextScreen !== "fail");
     overlayCampaign.classList.toggle("hidden", nextScreen !== "campaign");
 
     const inStage =
       nextScreen === "playing" ||
+      nextScreen === "paused" ||
       nextScreen === "complete" ||
       nextScreen === "fail" ||
       nextScreen === "campaign";
@@ -172,13 +206,15 @@
     if (nextScreen !== "playing") {
       hintBanner.classList.add("hidden");
       state.lastHintText = "";
-      state.keys.clear();
-      state.pointer.down = false;
-      state.pointer.clickTarget = null;
+      clearInputState();
     }
 
-    // Move keyboard focus to primary action or restore menu trigger when returning
-    if (nextScreen === "complete") {
+    // Move keyboard focus to primary action or restore trigger when returning
+    if (nextScreen === "paused") {
+      btnPauseResume.focus();
+    } else if (nextScreen === "playing" && prevScreen === "paused") {
+      btnPauseHud.focus();
+    } else if (nextScreen === "complete") {
       btnNextLevel.focus();
     } else if (nextScreen === "fail") {
       btnFailRetry.focus();
@@ -204,6 +240,7 @@
     state.levelIndex = index;
     const level = getCurrentLevel();
 
+    lastTimestamp = performance.now();
     state.scale = level.startScale;
     state.frictionMode = level.startFriction;
     state.completedCount = 0;
@@ -603,6 +640,8 @@
   }
 
   function update(dt) {
+    if (state.screen === "paused") return;
+
     state.time += dt;
 
     // Update ambient trench bubbles
@@ -1369,6 +1408,7 @@
 
     const clamped = clampStylusToBounds(pt);
     state.pointer.down = true;
+    state.pointer.activeId = e.pointerId;
     state.pointer.x = clamped.x;
     state.pointer.y = clamped.y;
     state.pointer.downStart = { x: clamped.x, y: clamped.y };
@@ -1399,12 +1439,39 @@
     if (canvas.hasPointerCapture(e.pointerId)) {
       canvas.releasePointerCapture(e.pointerId);
     }
+    state.pointer.activeId = null;
   }
 
   canvas.addEventListener("pointerup", finishPointer);
   canvas.addEventListener("pointercancel", finishPointer);
 
   window.addEventListener("keydown", function (e) {
+    // Only let Esc toggle pause during gameplay or while pause overlay is open
+    if (e.code === "Escape" && !e.repeat) {
+      if (state.screen === "playing") {
+        e.preventDefault();
+        pauseGame();
+        return;
+      }
+      if (state.screen === "paused") {
+        e.preventDefault();
+        resumeGame();
+        return;
+      }
+    }
+
+    // Keep Tab focus trapped inside the pause overlay while paused
+    if (state.screen === "paused" && e.code === "Tab") {
+      e.preventDefault();
+      const focusables = [btnPauseResume, btnPauseRestart, btnPauseMenu];
+      const idx = focusables.indexOf(document.activeElement);
+      const nextIdx = e.shiftKey
+        ? (idx <= 0 ? focusables.length - 1 : idx - 1)
+        : (idx === -1 || idx === focusables.length - 1 ? 0 : idx + 1);
+      focusables[nextIdx].focus();
+      return;
+    }
+
     // Allow R to retry during play, complete, or fail overlays
     if (e.code === "KeyR" && !e.repeat) {
       if (state.screen === "playing" || state.screen === "complete" || state.screen === "fail") {
@@ -1653,10 +1720,27 @@
   btnFrictionToggle.addEventListener("click", function () {
     toggleFriction();
   });
+  btnPauseHud.addEventListener("click", function () {
+    if (state.screen === "playing") {
+      pauseGame();
+    } else if (state.screen === "paused") {
+      resumeGame();
+    }
+  });
   btnRetryHud.addEventListener("click", function () {
     loadLevel(state.levelIndex);
   });
   btnMenuHud.addEventListener("click", function () {
+    setScreen("menu");
+  });
+
+  btnPauseResume.addEventListener("click", function () {
+    resumeGame();
+  });
+  btnPauseRestart.addEventListener("click", function () {
+    loadLevel(state.levelIndex);
+  });
+  btnPauseMenu.addEventListener("click", function () {
     setScreen("menu");
   });
 
@@ -1689,11 +1773,12 @@
   });
 
   // Main animation loop
-  let lastTimestamp = performance.now();
   function frame(now) {
-    const dt = Math.min(0.05, (now - lastTimestamp) / 1000);
+    const dt = Math.min(0.05, Math.max(0, (now - lastTimestamp) / 1000));
     lastTimestamp = now;
-    update(dt);
+    if (state.screen !== "paused") {
+      update(dt);
+    }
     render();
     requestAnimationFrame(frame);
   }
