@@ -1420,9 +1420,11 @@
   // --- Input Handling ---
   function canvasPointFromEvent(e) {
     const rect = canvas.getBoundingClientRect();
+    const w = rect.width || 1;
+    const h = rect.height || 1;
     return {
-      x: (e.clientX - rect.left) * (CANVAS_W / rect.width),
-      y: (e.clientY - rect.top) * (CANVAS_H / rect.height)
+      x: (e.clientX - rect.left) * (CANVAS_W / w),
+      y: (e.clientY - rect.top) * (CANVAS_H / h)
     };
   }
 
