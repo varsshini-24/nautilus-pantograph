@@ -309,5 +309,55 @@ window.NAUTILUS_LEVELS = [
       }
       return "Lower zone is clear — trace to Point 7 beside the amber hatch.";
     }
+  },
+  {
+    id: 5,
+    name: "Echo Junction",
+    subtitle: "Step up scale mid-trace from 2× through 3× to reach the 4× outer relay.",
+    cardDescription: "Step up scale mid-trace (2× → 3× → 4×).",
+    startStylus: { x: -45, y: 20 },
+    startScale: 2,
+    startFriction: "high",
+    points: [
+      { dx: -115, dy: -65 },
+      { dx: 115, dy: -65 },
+      { dx: 220, dy: -145 },
+      { dx: 220, dy: 105 },
+      { dx: -55, dy: 140 },
+      { dx: -285, dy: 140 }
+    ],
+    obstacles: [
+      { x: -215, y: -15, w: 75, h: 100, label: "WEST PIER" },
+      { x: -60, y: -25, w: 120, h: 115, label: "JUNCTION" },
+      { x: 136, y: -40, w: 58, h: 110, label: "BAFFLE" }
+    ],
+    hazard: null,
+    getHint: function (state) {
+      if (state.completedCount === 0) {
+        return "Goal: Seal 6 points by stepping up scale mid-trace. Start at 2× to Point 1.";
+      }
+      if (state.completedCount === 1) {
+        return "Cross the upper span at 2× to Point 2.";
+      }
+      if (state.completedCount === 2) {
+        if (state.scale < 3) {
+          return "Point 3 is beyond 2× reach — press E or + for 3×.";
+        }
+        return "At 3× reach, trace out to Point 3.";
+      }
+      if (state.completedCount === 3) {
+        if (state.scale < 3) {
+          return "Scale up to 3× to reach Point 4.";
+        }
+        return "Drop down past the baffle to Point 4.";
+      }
+      if (state.completedCount === 4) {
+        return "Return beneath the junction core to Point 5.";
+      }
+      if (state.scale < 4) {
+        return "Final target needs maximum reach — press E or + for 4×.";
+      }
+      return "Reach the far-left relay at Point 6 to finish.";
+    }
   }
 ];
